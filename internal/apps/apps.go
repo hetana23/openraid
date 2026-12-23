@@ -148,6 +148,8 @@ type Manager struct {
 	Run    sysexec.Runner
 	Engine Engine
 	Chown  func(path string) error // nobody:users for appdata folders
+	// FixOwners gives what root owns at a path to nobody:users.
+	FixOwners func(ctx context.Context, path string) (int, error)
 	// Async runs background operations; tests make it synchronous.
 	Async func(func())
 	// BackupRoot is where appdata backups go (on the parity-protected
@@ -364,7 +366,7 @@ func (m *Manager) compose(ctx context.Context, p Paths, name string, args ...str
 	dir := m.appDir(name)
 	gen := filepath.Join(m.EnvDir, name+".env")
 	appData := filepath.Join(p.AppData, name)
-	env := fmt.Sprintf("APPDATA=%s\nPUID=%d\nPGID=%d\nTZ=%s\n", appData, PUID, PGID, m.TZ())
+	env := m.genEnv(appData)
 	if err := os.MkdirAll(m.EnvDir, 0o700); err != nil {
 		return err
 	}
@@ -838,7 +840,7 @@ func (m *Manager) composeConfigCheck(ctx context.Context, in Input) error {
 	}
 	args := []string{"-p", in.Name, "--project-directory", tmp, "-f", filepath.Join(tmp, "compose.yaml")}
 	gen := filepath.Join(tmp, "gen.env")
-	_ = os.WriteFile(gen, fmt.Appendf(nil, "APPDATA=%s\nPUID=%d\nPGID=%d\nTZ=%s\n", tmp, PUID, PGID, m.TZ()), 0o600)
+	_ = os.WriteFile(gen, []byte(m.genEnv(tmp)), 0o600)
 	args = append(args, "--env-file", gen)
 	if strings.TrimSpace(in.Env) != "" {
 		_ = os.WriteFile(filepath.Join(tmp, ".env"), []byte(in.Env), 0o600)
@@ -903,8 +905,11 @@ func (m *Manager) put(ctx context.Context, in Input, acknowledged, update bool) 
 		return &RefusedError{Reason: "경고를 확인해야 합니다: " + strings.Join(r.Warnings, "; ")}
 	}
 	op := "install"
+	var before string
 	if update {
 		op = "update"
+		b, _ := os.ReadFile(filepath.Join(m.appDir(in.Name), "compose.yaml"))
+		before = string(b)
 	}
 	if !m.begin(in.Name, op) {
 		return ErrBusy
@@ -923,6 +928,9 @@ func (m *Manager) put(ctx context.Context, in Input, acknowledged, update bool) 
 		}
 		m.setProblem("")
 		if err := m.prepareAppData(p, in.Name); err != nil {
+			return err
+		}
+		if err := m.handOver(ctx, p, in.Name, before, in.Compose); err != nil {
 			return err
 		}
 		if err := m.compose(ctx, p, in.Name, "up", "-d", "--remove-orphans"); err != nil {

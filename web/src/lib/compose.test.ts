@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppForm } from './api.ts';
-import { appName, emptyApp, fromForm, fromForms, imageName, joined, q, through, toCompose, toComposeAll } from './compose.ts';
+import { appName, emptyApp, fromForm, fromForms, imageName, joined, q, ownAccount, through, toCompose, toComposeAll, writesShares } from './compose.ts';
 
 const form = (f: Partial<AppForm>): AppForm => ({
 	name: 'web', dependsOn: null, image: 'nginx', env: null, ports: null, volumes: null, devices: null, capAdd: null, security: null,
@@ -100,6 +100,19 @@ describe('app form', () => {
 		const back = fromForms([{ name: 'home', image: home.image, network: '', lan: true, lanIp: '192.168.0.241', hostPorts: ['8123'],
 			dependsOn: null, env: null, ports: null, volumes: null, devices: null, capAdd: null, security: null, shmSize: '', hostname: '', privileged: false, https: false }]);
 		expect(back?.[0]).toMatchObject({ network: 'lan', ip: '192.168.0.241' });
+	});
+
+	it('runs as the shared account, with the graphics card group', () => {
+		const a = { ...emptyApp(), name: 'tv', image: 'jellyfin/jellyfin', sharedAccount: true, devices: ['/dev/dri'] };
+		const y = toCompose(a);
+		expect(y).toContain('    user: "${PUID}:${PGID}"\n    group_add:\n      - "${RENDER_GID}"\n');
+		expect(toCompose({ ...a, devices: [] })).not.toContain('group_add');
+		expect(toCompose({ ...a, sharedAccount: false })).not.toMatch(/user:|group_add/);
+		expect(fromForm('tv', form({ sharedAccount: true }))!.sharedAccount).toBe(true);
+		const at = (host: string, readOnly = false) => writesShares({ ...a, folders: [{ host, container: '/x', readOnly }] });
+		expect([at('/mnt/user/movie'), at('/mnt/user/movie', true), at('./config'), at('/mnt/cache/appdata/x'), at('/mnt/cache/fast')]).toEqual([true, false, false, false, true]);
+		expect(ownAccount({ ...a, image: 'lscr.io/linuxserver/sonarr:latest' })).toBe(true);
+		expect(ownAccount(a)).toBe(false);
 	});
 
 	it('writes limits, the web address and the start order', () => {

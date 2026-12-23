@@ -6,7 +6,7 @@
 	import { goto } from '$app/navigation';
 	import { api, type AppReport, type AppSettings, type StoreApp } from '#lib/api.ts';
 	import { useApps, useSystem } from '#lib/live.svelte.ts';
-	import { appName, emptyApp, fromForms, imageName, joined, notWeb, through, toComposeAll } from '#lib/compose.ts';
+	import { appName, emptyApp, fromForms, imageName, joined, notWeb, ownAccount, through, toComposeAll, writesShares } from '#lib/compose.ts';
 	import { fromUnraidTemplate } from '#lib/unraid.ts';
 	import { about, addons, auto, freePort, fromStore, groupOf, plain, title, withHints, type Addon, type FormApp } from '#lib/store.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -561,6 +561,14 @@
 							</div>
 						{/if}
 					{/each}
+
+					{#if c.sharedAccount || (!ownAccount(c) && (advanced || writesShares(c)))}
+						<div class="f">
+							<span class="lab">실행 계정</span>
+							<label class="check"><input type="checkbox" bind:checked={c.sharedAccount} /> 공유 계정으로 실행 (nobody:users)</label>
+							<small>{c.sharedAccount ? '앱이 만든 파일을 Windows 에서 바로 지우고 고칠 수 있습니다. 앱이 시작되지 않으면 끄세요.' : '끄면 앱이 root 로 만든 파일을 Windows 에서 지우지 못할 수 있습니다. 변수 PUID 를 지원하는 앱은 켜지 않아도 됩니다.'}{edit ? ' 켜고 저장하면 앱을 잠시 멈추고 앱 폴더의 소유자도 바꿉니다.' : ''}</small>
+						</div>
+					{/if}
 
 					{#each c.env as e, i (e)}
 						{#if advanced || e.main}

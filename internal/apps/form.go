@@ -3,6 +3,7 @@ package apps
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -25,6 +26,10 @@ type Form struct {
 	Hostname   string   `json:"hostname" yaml:"hostname"`
 	Privileged bool     `json:"privileged" yaml:"privileged"`
 	Restart    string   `json:"-" yaml:"restart"`
+	// It runs as the shared account, nobody:users (account.go).
+	SharedAccount bool     `json:"sharedAccount" yaml:"-"`
+	User          string   `json:"-" yaml:"user"`
+	GroupAdd      []string `json:"-" yaml:"group_add"`
 	// Limits: the CPUs it may use (cpuset "0-3"), and memory ("2g").
 	Cpuset   string `json:"cpuset" yaml:"cpuset"`
 	MemLimit string `json:"memLimit" yaml:"mem_limit"`
@@ -135,6 +140,16 @@ func ReadForm(name, text string) ([]Form, error) {
 		case !through && s.Network != "" && s.Network != "host" && !strings.HasPrefix(s.Network, "container:"):
 			return refuse("UI 설정에는 network_mode: " + s.Network + " 가 없습니다")
 		}
+		s.SharedAccount = sharedAccount(s.User)
+		if s.User != "" && !s.SharedAccount {
+			return refuse("UI 설정에는 user: " + s.User + " 가 없습니다 (공유 계정 nobody:users 만)")
+		}
+		for _, g := range s.GroupAdd {
+			// The form adds the graphics card's group by itself.
+			if !s.SharedAccount || !usesGPU(s.Devices) || g != "${RENDER_GID}" && g != strconv.Itoa(renderGID()) {
+				return refuse("UI 설정에는 group_add 항목이 없습니다. 그 항목을 지우거나 compose 로 계속 편집하세요")
+			}
+		}
 		if why := s.readNetworks(); why != "" {
 			return refuse(why)
 		}
@@ -159,6 +174,10 @@ func ReadForm(name, text string) ([]Form, error) {
 	out[0].HTTPS = f.Ext.HTTPS
 	out[0].WebUI, out[0].After, out[0].Delay = f.Ext.WebUI, f.Ext.After, f.Ext.Delay
 	return out, nil
+}
+
+func usesGPU(devices []string) bool {
+	return slices.ContainsFunc(devices, func(d string) bool { return strings.HasPrefix(d, "/dev/dri") })
 }
 
 // serviceOrder lists the services as the file has them (a Go map has no order).

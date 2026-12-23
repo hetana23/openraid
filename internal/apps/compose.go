@@ -71,7 +71,9 @@ type service struct {
 	Devices       []any    `yaml:"devices"`
 	Ports         []any    `yaml:"ports"`
 	Volumes       []any    `yaml:"volumes"`
-	Networks      any      `yaml:"networks"` // a list of names, or name: {ipv4_address}
+	User          string   `yaml:"user"`
+	Environment   any      `yaml:"environment"` // a list or a map
+	Networks      any      `yaml:"networks"`    // a list of names, or name: {ipv4_address}
 }
 
 // networkNames reads a service's networks: names, and the fixed IPv4
@@ -235,6 +237,9 @@ func analyze(text string) Report {
 			if c == "ALL" || c == "SYS_ADMIN" {
 				r.Warnings = append(r.Warnings, fmt.Sprintf("%s: cap_add %s — 서버를 제어할 수 있는 권한입니다", name, c))
 			}
+		}
+		if s.writesShares() && s.asRoot() {
+			r.Warnings = append(r.Warnings, fmt.Sprintf("%s: root 로 공유 폴더에 씁니다 — 앱이 만든 파일을 Windows 에서 지우거나 고치지 못할 수 있습니다. \"공유 계정으로 실행\"을 켜세요 (compose: user: \"${PUID}:${PGID}\")", name))
 		}
 		if len(s.Devices) > 0 {
 			r.Warnings = append(r.Warnings, fmt.Sprintf("%s: 장치(devices)를 직접 씁니다", name))

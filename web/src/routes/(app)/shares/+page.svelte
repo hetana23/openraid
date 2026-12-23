@@ -103,6 +103,16 @@
 		await run(async () => (freed = (await api.emptyRecycle(s.name)).freed), '');
 		if (!error) notice = `공유 ${s.name} 의 휴지통을 비웠습니다 (${bytes(freed)})`;
 	}
+	let fixing = $state('');
+	// The apps' own data has owners the apps need (the server refuses too).
+	const appData = (s: Share) => /^\/mnt\/[^/]+\/(appdata|system|domains)(\/|$)/.test(s.path ?? '');
+	async function fixOwners(s: Share) {
+		if (!confirm(`공유 "${s.name}" 의 권한을 고칠까요?\n\n앱이 다른 계정으로 만든 파일과 폴더를 Windows 에서 지우고 고칠 수 있게 소유자를 바꿉니다. 파일 내용은 그대로입니다.`)) return;
+		fixing = s.name;
+		let n = 0;
+		if (await run(async () => (n = (await api.fixOwners(s.name)).fixed), '')) notice = n ? `공유 ${s.name} 에서 ${n.toLocaleString('ko-KR')}개의 권한을 고쳤습니다` : `공유 ${s.name} 에는 고칠 것이 없습니다`;
+		fixing = '';
+	}
 	async function removeShare(s: Share) {
 		if (!confirm(`공유 "${s.name}"을(를) 지울까요?\n\n네트워크 공유만 끝나고, 폴더 ${s.path}와 그 안의 파일은 지워지지 않습니다.`)) return;
 		await run(() => api.deleteShare(s.name), `공유 ${s.name}을(를) 지웠습니다 (파일은 그대로)`);
@@ -174,6 +184,7 @@
 					{#if s.path}<div class="mono muted">\\{host}\{s.name}</div>{/if}
 					{#if s.folder && s.folder !== s.name}<div class="mono muted">폴더: {s.path}</div>{/if}
 					{#if s.usageAt}<div class="caption muted" title={`${new Date(s.usageAt).toLocaleString('ko-KR')} 에 잼 (하루 한 번)`}>사용 {bytes(s.usedBytes)}</div>{/if}
+					{#if s.ownersFixed && s.ownersFixedAt}<div class="caption muted" title="앱이 root 로 만들어 Windows 에서 지울 수 없던 파일입니다 (매일 새벽 확인)">권한 자동 고침 {s.ownersFixed.toLocaleString('ko-KR')}개 · {new Date(s.ownersFixedAt).toLocaleDateString('ko-KR')}</div>{/if}
 				</td>
 				<td>{s.access ? accessLabel[s.access] : 'SMB'}{#if s.storage === 'cache'}<span class="muted">{' · SSD 풀'}</span>{/if}{#if s.recycle && !s.timeMachine}<div class="caption muted">휴지통 {s.recycleDays}일</div>{/if}{#if s.disksOn?.length && dataDisks.length > 1}<div class="caption muted" title={s.disks?.length ? `규칙: ${s.disks.join(', ')}` : '자동 배치'}>{s.disksOn.join(', ')}{s.disks?.length ? ' (지정)' : ''}</div>{/if}{#if s.nfsMode}<div class="caption muted">NFS {s.nfsMode === 'rw' ? '읽기·쓰기' : '읽기 전용'}</div>{/if}{#if s.timeMachine}<div class="caption muted">Time Machine{s.timeMachineGB ? ` ${s.timeMachineGB}GB` : ''}</div>{/if}</td>
 				<td class="caption">
@@ -188,6 +199,7 @@
 					{#if real}
 						<Button disabled={!writable} title={!writable ? disabledTitle : undefined} onclick={() => edit(s)}>편집</Button>
 						{#if s.recycle}<Button disabled={!writable || s.exists === false} title="휴지통의 파일을 지금 완전히 지웁니다" onclick={() => emptyBin(s)}>휴지통 비우기…</Button>{/if}
+						{#if !appData(s)}<Button disabled={!writable || s.exists === false || !!fixing} title="Windows 에서 지우거나 고칠 수 없는 파일이 있을 때 씁니다" onclick={() => fixOwners(s)}>{fixing === s.name ? '고치는 중…' : '권한 고치기…'}</Button>{/if}
 						<Button variant="danger" disabled={!writable} title={!writable ? disabledTitle : undefined} onclick={() => removeShare(s)}>지우기…</Button>
 					{/if}
 				</td>

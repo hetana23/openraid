@@ -137,6 +137,8 @@ export interface Share {
 	timeMachine?: boolean;
 	timeMachineGB?: number;
 	usageAt?: string; // when usedBytes was measured (daily)
+	ownersFixed?: number; // root's files the daily pass last handed over
+	ownersFixedAt?: string;
 	nfs: boolean;
 	nfsMode?: NFSMode;
 	nfsHosts?: string[]; // empty: the local networks
@@ -377,6 +379,7 @@ export interface AppForm {
 	after?: string[] | null; // apps to start first
 	delay?: number; // seconds to wait after starting it
 	shared?: boolean; // apps find it by name (the openraid network)
+	sharedAccount?: boolean; // runs as nobody:users, like SMB
 }
 
 // Array behaviour (docs/ko/design-settings.md §7); effective values.
@@ -826,6 +829,7 @@ export const api = {
 	createShare: (s: ShareInput) => post('/shares', s),
 	updateShare: (name: string, s: ShareInput) => post(`/shares/${encodeURIComponent(name)}`, s, 'PUT'),
 	emptyRecycle: (name: string) => post<{ freed: number }>(`/shares/${encodeURIComponent(name)}/empty-recycle`),
+	fixOwners: (name: string) => post<{ fixed: number }>(`/shares/${encodeURIComponent(name)}/fix-owners`),
 	shareFolder: (folder: string, storage: ShareStorage) =>
 		get<ShareFolderInfo>(`/share-folder?folder=${encodeURIComponent(folder)}&storage=${storage}`),
 	deleteShare: (name: string) => post(`/shares/${encodeURIComponent(name)}`, undefined, 'DELETE'),

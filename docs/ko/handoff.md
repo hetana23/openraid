@@ -221,7 +221,9 @@
 - 사용자: VM 화면을 새 창이나 새 탭에서 따로 보게 → 화면 창에 "새 창"·"새 탭"·"전체 화면", 따로 여는 페이지 `/console?vm=<이름>` (앱 메뉴 없이 화면만, 로그인 안 됐으면 로그인 후 돌아옴). 시험 VM 에서 `scripts/vm/e2e-vm-console.sh` 로 확인 (VM 시험). 헤드리스 Chrome 은 사설 주소로 가는 WebSocket 을 묻는 검사가 있어 시험에서만 끔.
   `6ecb9ff` 로 실제 NAS 에 설치.
 - 사용자(12-23): Windows 에서 폴더를 지울 때 "Unix User\nobody 권한 필요" → 원인: PUID 설정이 없어 root 로 도는 앱이 공유 폴더 안에 root 소유 폴더·파일을 만듦. SMB 는 nobody:users 라 그 안을 못 지움. 승인받아 실제 NAS 에서 소유자를 nobody:users 로 바꾸고 Jellyfin 을 `user: "65534:100"` 으로 실행 (정상, 새 파일도 nobody:users, VAAPI 됨).
-  재발 방지 제안 (사용자 결정 대기, 아직 안 만듦): ① 앱 저장 때 공유 폴더에 쓰는데 `user:`·`PUID` 가 없으면 경고와 "공유 계정으로 실행", ② 공유마다 "권한 고치기" 버튼과 매일 자동 정리, ③ 아직 root 로 도는 앱의 실행 계정 변경.
+  재발 방지(사용자 승인): 공유에 쓰는 나머지 root 앱 2개도 nobody:users 로 바꿈(실제 NAS). 기능: 앱 편집의 "공유 계정으로 실행"과 경고(`internal/apps/account.go`), 공유의 "권한 고치기…"와 매일 05:30 자동 고치기(`internal/shares/owners.go`).
+  시험 VM 에서 `scripts/vm/e2e-owners.sh`(Windows 에서 못 지움 → 고친 뒤 지워짐, 05:30 자동 실행, 계정 전환)와 `ui-owners.mjs` 모두 통과 — **VM 에서만 확인**, 실제 NAS 설치 전.
+  시험 메모: VM 시계를 바꾸려면 Hyper-V 시간 동기화와 timesyncd 를 둘 다 꺼야 함. 헤드리스 Chrome 포트 9445 는 Windows 가 막을 때가 있음(ui-owners 는 29445).
 
 ## 5. 지금 진행 중 / 다음 할 일
 

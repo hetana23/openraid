@@ -252,6 +252,7 @@ func run() error {
 		engine.ConfigDir = appsMgr.DockerConfigDir()
 		_ = os.Setenv("DOCKER_CONFIG", engine.ConfigDir) // for docker-compose
 		appsMgr.Chown = shares.ChownNobodyUsers
+		appsMgr.FixOwners = shares.FixRootOwned
 		// VM disks next to the apps' data: the SSD cache, or disk1/system.
 		vmsMgr = vms.New(filepath.Join(filepath.Dir(*cfgPath), "vms"), layout.Writable, func() (vms.Paths, error) {
 			_, ad, err := b.AppPaths()
@@ -779,6 +780,13 @@ func setSchedules(ctx context.Context, sched *schedule.Scheduler, jm *jobs.Manag
 			defer cancel()
 			if err := sh.MeasureUsage(ctx); err != nil {
 				slog.Warn("share usage", "err", err)
+			}
+			// The disks are awake now: also hand over what apps made as
+			// root, which Windows could not delete.
+			if n, err := sh.FixAllOwners(ctx); err != nil {
+				slog.Warn("share owners", "fixed", n, "err", err)
+			} else if n > 0 {
+				slog.Info("share owners fixed", "entries", n)
 			}
 		}},
 		{Name: "recycle-clean", Spec: "15 5 * * *", Run: func() {

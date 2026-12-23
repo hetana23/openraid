@@ -35,6 +35,7 @@ export interface SimpleApp {
 	shmSize: string;
 	hostname: string;
 	privileged: boolean;
+	sharedAccount: boolean; // runs as nobody:users, the owner of everything shared
 	https: boolean; // the web page speaks HTTPS
 	cpuset: string; // the CPUs it may use, "0-3" ('' all)
 	memLimit: string; // "2g" ('' no limit)
@@ -47,7 +48,7 @@ export interface SimpleApp {
 
 export const emptyApp = (): SimpleApp => ({
 	name: '', image: '', network: '', ip: '', shared: false, dependsOn: [], ports: [], folders: [], env: [], devices: [], capAdd: [], security: [],
-	shmSize: '', hostname: '', privileged: false, https: false, cpuset: '', memLimit: '', webui: '', after: [], delay: 0
+	shmSize: '', hostname: '', privileged: false, sharedAccount: false, https: false, cpuset: '', memLimit: '', webui: '', after: [], delay: 0
 });
 
 // YAML double-quoted scalar: always safe for ports ("8080:80" would
@@ -150,6 +151,11 @@ function service(a: SimpleApp, lines: string[]) {
 	const ports = a.ports.filter((p) => p.container.trim() && p.host.trim());
 	const withProto = (port: string, p: PortRow) => port + (p.proto === 'udp' ? '/udp' : '');
 	if (a.hostname.trim()) lines.push(`    hostname: ${q(a.hostname.trim())}`);
+	if (a.sharedAccount) {
+		lines.push('    user: "${PUID}:${PGID}"');
+		// Not root any more: the graphics card needs its group.
+		if (a.devices.some((d) => d.trim().startsWith('/dev/dri'))) list('group_add', ['${RENDER_GID}']);
+	}
 	if (a.privileged) lines.push('    privileged: true');
 	if (a.network && a.network !== 'lan') lines.push(`    network_mode: ${a.network === 'host' ? 'host' : q(a.network)}`);
 	if (a.network === 'lan') {
@@ -177,7 +183,7 @@ const sharing = (a: SimpleApp) => a.shared && (a.network === '' || a.network ===
 export function fromForm(name: string, f: AppForm): SimpleApp | null {
 	const a: SimpleApp = {
 		...emptyApp(), name, image: f.image, network: f.lan ? 'lan' : (f.network ?? ''), ip: f.lanIp ?? '', shared: !!f.shared, dependsOn: f.dependsOn ?? [], devices: f.devices ?? [], capAdd: f.capAdd ?? [],
-		security: f.security ?? [], shmSize: f.shmSize, hostname: f.hostname, privileged: f.privileged, https: f.https,
+		security: f.security ?? [], shmSize: f.shmSize, hostname: f.hostname, privileged: f.privileged, sharedAccount: !!f.sharedAccount, https: f.https,
 		cpuset: f.cpuset ?? '', memLimit: f.memLimit ?? '', webui: f.webui ?? '', after: f.after ?? [], delay: f.delay ?? 0
 	};
 	const port = (text: string, host: string) => {
@@ -210,6 +216,12 @@ export function fromForms(forms: AppForm[]): SimpleApp[] | null {
 	const out = forms.map((f) => fromForm(f.name, f));
 	return out.every((a) => a) ? (out as SimpleApp[]) : null;
 }
+
+// writesShares: the container can make files in a shared folder.
+export const writesShares = (a: SimpleApp) => a.folders.some((f) => !f.readOnly && f.container.trim() && /^\/mnt\/(user|cache|disk)/.test(f.host.trim()) && !/^\/mnt\/cache\/(appdata|system)(\/|$)/.test(f.host.trim()));
+// ownAccount: LinuxServer's images start as root and switch to PUID/PGID
+// themselves; they do not start with another user.
+export const ownAccount = (a: SimpleApp) => /(^|\/)linuxserver\//.test(imageName(a.image));
 
 // folderLabel: how a folder is called in the form.
 export function folderLabel(host: string): string {

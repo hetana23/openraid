@@ -38,7 +38,11 @@ type Share struct {
 	UsedBytes uint64 `json:"usedBytes"`
 	// UsageAt is when UsedBytes was measured ("" never; once a day).
 	UsageAt string `json:"usageAt,omitempty"`
-	SMB     bool   `json:"smb"`
+	// OwnersFixed: how many of root's files the daily pass last gave to
+	// nobody:users, and when (owners.go).
+	OwnersFixed   int    `json:"ownersFixed,omitempty"`
+	OwnersFixedAt string `json:"ownersFixedAt,omitempty"`
+	SMB           bool   `json:"smb"`
 	// Recycle: deleted files stay in #recycle for RecycleDays days.
 	Recycle     bool `json:"recycle"`
 	RecycleDays int  `json:"recycleDays"`
@@ -100,6 +104,9 @@ type Manager struct {
 	usage      map[string]uint64   // MeasureUsage
 	on         map[string][]string // disks with each share's folder (apply, MeasureUsage: never wakes disks to list)
 	usageAt    time.Time
+	fixes      map[string]OwnerFix          // FixAllOwners
+	Lchown     func(*os.Root, string) error // owners.go; nil: nobody:users (tests)
+	rootUID    uint32                       // whose files the daily pass takes: 0 (tests: their own)
 	Now        func() time.Time
 
 	mu     sync.Mutex
@@ -170,6 +177,9 @@ func (m *Manager) List() []Share {
 			Disks: s.Disks, DisksOn: m.on[s.Name]})
 		if n, ok := m.usage[s.Name]; ok {
 			out[len(out)-1].UsedBytes, out[len(out)-1].UsageAt = n, m.usageAt.Format(time.RFC3339)
+		}
+		if f, ok := m.fixes[s.Name]; ok {
+			out[len(out)-1].OwnersFixed, out[len(out)-1].OwnersFixedAt = f.Fixed, f.At.Format(time.RFC3339)
 		}
 	}
 	return out

@@ -28,6 +28,16 @@ func (s *Server) routeShares() {
 		}
 		writeJSON(w, http.StatusOK, map[string]int64{"freed": freed})
 	}))
+	// Make everything in a share changeable over SMB (files apps made as
+	// another user).
+	s.mux.HandleFunc("POST /api/v1/shares/{name}/fix-owners", s.withShares(func(w http.ResponseWriter, r *http.Request) {
+		n, err := s.shares.FixOwners(r.Context(), r.PathValue("name"))
+		if err != nil {
+			shareError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]int{"fixed": n})
+	}))
 	// What sharing a folder would do (files whose owner changes, overlaps).
 	s.mux.HandleFunc("GET /api/v1/share-folder", s.withShares(func(w http.ResponseWriter, r *http.Request) {
 		info, err := s.shares.Folder(r.URL.Query().Get("folder"), r.URL.Query().Get("storage"))
