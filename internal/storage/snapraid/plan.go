@@ -70,6 +70,8 @@ func (b *Backend) PlanOp(ctx context.Context, op string, params json.RawMessage)
 		p, err = b.planStart()
 	case OpForceSync:
 		p, err = b.planForceSync(ctx)
+	case OpRepair:
+		p, err = b.planRepair(ctx)
 	case OpAddDisk:
 		p, err = b.planAddDisk(ctx, params)
 	case OpReplace:
@@ -187,6 +189,8 @@ func (b *Backend) ApplyOp(ctx context.Context, p storage.Plan, report func(stora
 		return b.Start(ctx)
 	case OpForceSync:
 		return b.Sync(ctx, storage.SyncOptions{Force: true}, report)
+	case OpRepair:
+		return b.Repair(ctx, report)
 	case OpAddDisk:
 		return b.applyAddDisk(ctx, p, report)
 	case OpReplace:

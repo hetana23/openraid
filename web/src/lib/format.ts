@@ -34,6 +34,7 @@ export const jobKindLabel: Record<string, string> = {
 	'add-disk': '디스크 추가',
 	replace: '디스크 교체',
 	rebuild: '디스크 복구',
+	repair: '손상된 파일 되살리기',
 	'parity-swap': '패리티 옮기기',
 	'copy-in': '파일 가져오기',
 	'net-copy-in': '네트워크로 가져오기',

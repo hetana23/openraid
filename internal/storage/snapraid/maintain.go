@@ -157,7 +157,7 @@ func (b *Backend) stream(ctx context.Context, what string, args []string, report
 		if len(list) > 3 {
 			list, more = list[:3], fmt.Sprintf(" 외 %d개", len(damaged)-3)
 		}
-		return fmt.Errorf("읽지 못하거나 내용이 달라진 파일이 있습니다: %s%s. 그 파일을 다른 디스크에 복사해 두고 디스크 화면에서 상태를 확인하세요. 디스크가 고장 나기 시작한 것일 수 있습니다", strings.Join(list, ", "), more)
+		return fmt.Errorf("읽지 못하거나 내용이 달라진 파일이 있습니다: %s%s. 대시보드의 \"손상된 파일 되살리기\"로 고치고 디스크 화면에서 상태를 확인하세요. 디스크가 고장 나기 시작한 것일 수 있습니다", strings.Join(list, ", "), more)
 	}
 	if res.ExitCode != 0 && full {
 		return errors.New("디스크에 남은 공간이 없어 동기화하지 못했습니다. 패리티 디스크에 따로 넣은 파일이 있으면 지우고, 데이터 디스크보다 작으면 더 큰 디스크로 바꾸세요. 그동안 새로 바뀐 파일은 보호되지 않습니다")

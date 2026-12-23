@@ -46,6 +46,18 @@ S=$(body GET /api/v1/array | grep -o '"errors":[0-9]*')
 check 51 "the scrub finds it and it is told" '[[ $S != "\"errors\":0" && $R == */flt51/a* ]]' "$R / $S / $P"
 echo 's=$(dmsetup deps -o devname flterr | sed "s/.*(\(.*\))/\/dev\/\1/"); umount /mnt/disk3; dmsetup remove flterr; systemctl restart mnt-disk3.mount || mount $s /mnt/disk3; findmnt -no SOURCE /mnt/disk3; rm -rf /mnt/disk3/flt51' | vm; plan force-sync '{}'
 
+echo "===== 51 damaged content is brought back from parity"
+echo 'mkdir -p /mnt/disk3/fltfix; cd /mnt/disk3/fltfix; for f in "it is '"'"'a" mine; do head -c 3000000 /dev/urandom > "$f"; done; chown -R 65534:100 .; sync; sha256sum "it is '"'"'a" | cut -c1-64 > /run/fltfix.sum' | vm
+plan force-sync '{}'
+echo 'cd /mnt/disk3/fltfix; for f in *; do touch -r "$f" /run/fltfix.t; printf XXXXXXXX | dd of="$f" bs=1 seek=1000000 conv=notrunc 2>/dev/null; touch -r /run/fltfix.t "$f"; done; sync; echo 3 > /proc/sys/vm/drop_caches' | vm
+call POST /api/v1/storage/scrub '{"percent":100,"olderThanDays":0}' >/dev/null; job; S=$(body GET /api/v1/array | grep -o '"errors":[0-9]*')
+check 51 "the scrub names the damaged file" '[[ $S != "\"errors\":0" && $R == *fltfix/* ]]' "$R / $S"
+echo 'echo NEW > /mnt/disk3/fltfix/mine' | vm # my own later work
+plan repair '{}'; echo "$R" | cut -c1-300
+R=$(echo 'cd /mnt/disk3/fltfix; sha256sum it* | cut -c1-64 | cmp - /run/fltfix.sum && echo SAME; cat mine; ls | wc -l' | vm | tr '\n' ' ')
+check 51 "repaired; a file changed since is left alone" '[[ $R == "SAME NEW 2 "* ]]' "$R"
+echo 'rm -rf /mnt/disk3/fltfix /run/fltfix.*' | vm; plan force-sync '{}'
+
 echo "===== 50 the SSD is gone, with an app on it"
 vps "if (Test-Path '$C') { Get-VMHardDiskDrive $FR_VM | Where-Object Path -eq '$C' | Remove-VMHardDiskDrive; Remove-Item '$C' }; New-VHD -Path '$C' -SizeBytes 4GB -Dynamic | Out-Null; Add-VMHardDiskDrive -VMName $FR_VM -Path '$C'"
 for _ in $(seq 1 25); do sleep 2; ID=$(body GET /api/v1/disks | python3 -c "

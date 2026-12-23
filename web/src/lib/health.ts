@@ -53,7 +53,7 @@ export function health(
 	// Snapshot parity (SnapRAID) protects only what the last sync captured.
 	const snap = array.snapshot;
 	if (configured && snap) {
-		if (snap.errors > 0) danger.push(`패리티 오류 블록 ${snap.errors}개 — 복구(fix) 필요`);
+		if (snap.errors > 0) danger.push(`손상된 곳 ${snap.errors}개 — 대시보드에서 손상된 파일을 되살리세요`);
 		if (snap.syncInProgress) warn.push('중단된 패리티 동기화가 있음');
 		if (!snap.lastSync) warn.push('패리티 동기화가 한 번도 실행되지 않음');
 		else if (snap.pendingChanges > 0 && Date.now() - Date.parse(snap.lastSync) > SYNC_STALE_MS)

@@ -186,6 +186,9 @@
 						<Button disabled={!canWrite || !!running || array.data?.state === 'stopped'} title={!canWrite ? '변경하려면 로그인하세요' : undefined} onclick={() => startJob('sync')}>동기화</Button>
 						<Button disabled={!canWrite || !!running || array.data?.state === 'stopped'} title={!canWrite ? '변경하려면 로그인하세요' : undefined} onclick={() => startJob('scrub')}>검사</Button>
 						{/if}
+						{#if maintainable && (snap?.errors ?? 0) > 0}
+						<Button variant="primary" disabled={!canWrite || !!running || array.data?.state === 'stopped'} title={!canWrite ? '변경하려면 로그인하세요' : '검사에서 찾은 손상된 파일을 패리티로 고칩니다'} onclick={() => (planOp = 'repair')}>손상된 파일 되살리기…</Button>
+						{/if}
 						{#if rebuildPending.length > 0 && !running}
 						<Button disabled={!canWrite} title={!canWrite ? '변경하려면 로그인하세요' : undefined} onclick={() => (planOp = 'rebuild')}>복구 다시 시작…</Button>
 						{/if}
