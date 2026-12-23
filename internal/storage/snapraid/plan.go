@@ -265,6 +265,10 @@ func (b *Backend) guardReasons(ctx context.Context) ([]string, error) {
 	return b.reasonsFor(ParseDiff(string(df.Output))), nil
 }
 
+// reasonsFor lists what speaks against a sync. Records that a power cut left
+// unequal (contentDiffers) do not: a plain sync writes them all again (tried
+// with either copy the older one, then a full scrub and a restore). Many
+// deleted files or an emptied disk still stop it.
 func (b *Backend) reasonsFor(changes Changes) []string {
 	reasons := slices.Clone(changes.Warnings)
 	b.mu.Lock()
@@ -279,5 +283,5 @@ func (b *Backend) reasonsFor(changes Changes) []string {
 	if limit := b.cfg.Safety.MaxDeletedBeforeSync; changes.Removed > limit {
 		reasons = append(reasons, fmt.Sprintf("마지막 동기화 이후 파일 %d개가 삭제됨 (한도 %d개)", changes.Removed, limit))
 	}
-	return reasons
+	return slices.DeleteFunc(reasons, func(r string) bool { return r == contentDiffers })
 }

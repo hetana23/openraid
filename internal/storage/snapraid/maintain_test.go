@@ -2,6 +2,7 @@ package snapraid
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -137,5 +138,28 @@ func TestScrubArgsAndFailure(t *testing.T) {
 	}
 	if err := e.b.Scrub(context.Background(), storage.ScrubOptions{Percent: 0}, report); err == nil {
 		t.Error("percent 0 must be rejected")
+	}
+}
+
+// After a power cut the records differ: the next sync goes on by itself,
+// unless too many files are gone.
+func TestSyncAfterPowerCut(t *testing.T) {
+	const cut = "WARNING! Content files '/a' and '/b' have a different size!\nLikely one of the two is broken!\nComparing...\n\n       9 equal\n       0 added\n       %d removed\n"
+	for removed, want := range map[int]bool{2: true, 51: false} {
+		e := newEnv(t)
+		e.mountAll()
+		out := strings.Repeat("remove x\n", removed)
+		e.run.out["diff"] = sysexec.Result{Output: []byte(strings.Replace(strings.Replace(cut, "%d", strconv.Itoa(removed), 1), "Comparing...\n", "Comparing...\n"+out, 1)), ExitCode: 2}
+		e.b.cfg.Safety.MaxDeletedBeforeSync = 50
+		calls := e.streamFake(t, 0)
+		_, report := collect()
+		err := e.b.Sync(context.Background(), storage.SyncOptions{}, report)
+		g, refused := storage.IsGuard(err)
+		if want && (err != nil || len(*calls) != 1 || strings.Contains((*calls)[0], "--force")) {
+			t.Errorf("%d removed: %v %v", removed, err, *calls)
+		}
+		if !want && (!refused || len(g.Reasons) != 1 || !strings.Contains(g.Reasons[0], "51") || len(*calls) != 0) {
+			t.Errorf("%d removed: %v %v", removed, err, *calls)
+		}
 	}
 }

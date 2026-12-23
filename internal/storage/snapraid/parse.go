@@ -104,7 +104,7 @@ const noContent = "No content file found. Assuming empty."
 
 // contentDiffers replaces SnapRAID's "Content files '…' and '…' have a
 // different size! Likely one of the two is broken!".
-const contentDiffers = "SnapRAID 기록 파일(content)이 서로 다릅니다. 동기화 중에 전원이 꺼지면 생깁니다. 바뀌거나 지워진 파일 수가 예상과 맞으면 강제 동기화로 다시 맞추세요"
+const contentDiffers = "SnapRAID 기록 파일(content)이 서로 다릅니다. 동기화 중에 전원이 꺼지면 생깁니다. 다음 동기화 때 자동으로 다시 맞춥니다"
 
 // cleanWarnings drops SnapRAID warnings that are expected rather than
 // alarming (captured on a freshly created array in the VM):

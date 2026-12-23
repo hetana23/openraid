@@ -53,10 +53,11 @@ echo "===== 3. the daily pass"
 # once; both are off meanwhile.
 timesync() { vps "Get-VMIntegrationService -VMName $FR_VM | Where-Object { \$_.Id -like '*2497F4DE-E9FA-4204-80E4-4B75C46419C0' } | $1-VMIntegrationService"; }
 timesync Disable
-con 'mkdir -p "/mnt/user/owners/by root"; echo x > "/mnt/user/owners/by root/a"; systemctl mask --runtime --now systemd-timesyncd; date -s "05:29:15" >/dev/null; systemctl restart openraidd; sleep 60; journalctl -u openraidd -n 40 --no-pager | grep -c "share owners fixed"; stat -c "%U:%G" /mnt/user/owners/*/ ' | grep : | tail -1 >"$TMP/daily"
+con 'mkdir -p "/mnt/user/owners/by root"; echo x > "/mnt/user/owners/by root/a"; chmod 444 "/mnt/user/owners/by root/a"; systemctl mask --runtime --now systemd-timesyncd; date -s "05:29:15" >/dev/null; systemctl restart openraidd; sleep 60; journalctl -u openraidd -n 40 --no-pager | grep -c "share owners fixed"; stat -c "%U:%G" /mnt/user/owners/*/ ; stat -c "%U:%G:%a" "/mnt/user/owners/by root/a"' | grep : | tail -2 >"$TMP/daily"
 con 'systemctl unmask --runtime systemd-timesyncd; systemctl start systemd-timesyncd' >/dev/null
 timesync Enable
 ok "root's files handed over at 05:30" 'grep -q nobody:users "$TMP/daily" && ! grep -q root "$TMP/daily"' "$(cat "$TMP/daily")"
+ok "a locked file stays locked" 'grep -q nobody:users:444 "$TMP/daily"' "$(cat "$TMP/daily")"
 R=$(call GET /api/v1/shares); ok "the share says how many" '[[ $R == *"ownersFixed\":2"* ]]' "$R"
 
 echo "===== 4. the shared account"

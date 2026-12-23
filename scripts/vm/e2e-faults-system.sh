@@ -36,8 +36,8 @@ echo "===== 47 power cut during a sync"
 echo 'fallocate -l 1 /mnt/user/flt/x; head -c 1500000000 /dev/urandom > /mnt/user/flt/big; sync' | vm
 call POST /api/v1/storage/sync '{}' >/dev/null; sleep 4; R=$(body GET /api/v1/jobs | grep -o '"state":"[a-z]*"' | head -1); echo "   when cut: $R"; powercut ""
 P=$(body GET /api/v1/array | grep -o '"syncInProgress":[a-z]*'); call POST /api/v1/storage/sync '{}' >/dev/null; job
-check 47 "the next sync finishes, or says in plain words why not" '[[ $R == "sync succeeded"* || $R == *"강제 동기화"* ]]' "$P / $R"
-[[ $R == *refused* ]] && plan force-sync; check 47 "then it is protected again" '[[ $R == *succeeded* && $(problems) == started ]]' "$R / $(problems)"
+check 47 "the next sync goes on by itself" '[[ $R == "sync succeeded"* ]]' "$P / $R"
+check 47 "then it is protected again" '[[ $R == *succeeded* && $(problems) == started ]]' "$R / $(problems)"
 check 47 "files whole" '[ "$(kept)" = WHOLE ]'
 
 echo "===== 55 many files deleted, then a sync"

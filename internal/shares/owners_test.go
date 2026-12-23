@@ -40,8 +40,8 @@ func TestFixOwners(t *testing.T) {
 	if err != nil || n != 4 || !slices.Equal(got, want) {
 		t.Fatalf("fixed %d %v, err %v; want each once, no link, no app data", n, got, err)
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, "movie/x.trickplay/1.jpg")); fi.Mode().Perm() != 0o644 {
-		t.Errorf("mode %v: the owner must be able to write", fi.Mode())
+	if fi, _ := os.Stat(filepath.Join(dir, "movie/x.trickplay/1.jpg")); fi.Mode().Perm() != 0o444 {
+		t.Errorf("mode %v: the daily pass must not unlock a file", fi.Mode())
 	}
 	if l := m.List(); l[0].OwnersFixed != 4 || l[0].OwnersFixedAt == "" || l[2].OwnersFixed != 0 {
 		t.Errorf("list: %+v", l)
@@ -64,7 +64,7 @@ func TestFixOwners(t *testing.T) {
 	}
 	// One file, for an app's single-file data.
 	m.rootUID = uint32(os.Getuid())
-	if n, err := fixOwners(ctx, filepath.Join(app, "ibdata"), func(uint32, bool) bool { return true }, m.Lchown); n != 1 || err != nil {
+	if n, err := fixOwners(ctx, filepath.Join(app, "ibdata"), func(uint32, bool) bool { return true }, m.Lchown, true); n != 1 || err != nil {
 		t.Errorf("file: %d %v", n, err)
 	}
 	m.Lchown = func(*os.Root, string) error { return os.ErrPermission }

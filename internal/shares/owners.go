@@ -42,7 +42,7 @@ type OwnerFix struct {
 // keeps its access whoever the owner is, one with an account of its own
 // would lose it.
 func FixRootOwned(ctx context.Context, path string) (int, error) {
-	return fixOwners(ctx, path, func(uid uint32, _ bool) bool { return uid == 0 }, lchown)
+	return fixOwners(ctx, path, func(uid uint32, _ bool) bool { return uid == 0 }, lchown, true)
 }
 
 func lchown(r *os.Root, name string) error {
@@ -51,10 +51,11 @@ func lchown(r *os.Root, name string) error {
 }
 
 // fixOwners changes the owner of what matches (its owner, and whether that
-// one may not write it). It works inside an os.Root:
+// one may not write it); unlock also lets the owner write what is locked.
+// It works inside an os.Root:
 // a container can write in these folders while root walks them, and must
 // not lead the walk out with a symlink.
-func fixOwners(ctx context.Context, path string, match func(uid uint32, locked bool) bool, chown func(*os.Root, string) error) (int, error) {
+func fixOwners(ctx context.Context, path string, match func(uid uint32, locked bool) bool, chown func(*os.Root, string) error, unlock bool) (int, error) {
 	r, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		return 0, err
@@ -89,7 +90,7 @@ func fixOwners(ctx context.Context, path string, match func(uid uint32, locked b
 			}
 			return nil
 		}
-		if locked {
+		if locked && unlock {
 			_ = r.Chmod(p, fi.Mode().Perm()|need)
 		}
 		n++
@@ -120,7 +121,7 @@ func (m *Manager) FixOwners(ctx context.Context, name string) (int, error) {
 		return 0, &RefusedError{Reason: "공유 폴더의 디스크가 연결되지 않았습니다"}
 	}
 	nobody := uint32(nobodyUID())
-	n, err := fixOwners(ctx, m.dir(s), func(uid uint32, locked bool) bool { return uid != nobody || locked }, m.lchown())
+	n, err := fixOwners(ctx, m.dir(s), func(uid uint32, locked bool) bool { return uid != nobody || locked }, m.lchown(), true)
 	if err == nil {
 		m.mu.Lock()
 		if f, ok := m.fixes[s.Name]; ok {
@@ -132,7 +133,8 @@ func (m *Manager) FixOwners(ctx context.Context, name string) (int, error) {
 	return n, err
 }
 
-// FixAllOwners is the daily pass: what root owns in every share.
+// FixAllOwners is the daily pass: what root owns in every share. A file that
+// is locked stays locked: nobody can tell whether the user wanted it so.
 func (m *Manager) FixAllOwners(ctx context.Context) (int, error) {
 	m.mu.Lock()
 	list := slices.Clone(m.shares)
@@ -153,7 +155,7 @@ func (m *Manager) FixAllOwners(ctx context.Context) (int, error) {
 				others++
 			}
 			return uid == m.rootUID
-		}, m.lchown())
+		}, m.lchown(), false)
 		total += n
 		if n > 0 || others > 0 || m.hasFix(s.Name) {
 			m.mu.Lock()
