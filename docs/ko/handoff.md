@@ -220,6 +220,7 @@
 - 사용자: Windows 11 설치 중 "디스크 못 찾음, virtio 못 찾음" → 실제 VM 에서 재현. virtio-win CD 는 VM 안에서 정상으로 보이고 `viostor\w11\amd64` 를 올리면 디스크가 나타남 (연결 문제 아님). Windows 설치 프로그램은 VirtIO 디스크 드라이버를 사용자가 골라야 해서, 화면(콘솔) 창에 Windows VM 이면 순서 안내를 넣음.
 - 사용자: VM 화면을 새 창이나 새 탭에서 따로 보게 → 화면 창에 "새 창"·"새 탭"·"전체 화면", 따로 여는 페이지 `/console?vm=<이름>` (앱 메뉴 없이 화면만, 로그인 안 됐으면 로그인 후 돌아옴). 시험 VM 에서 `scripts/vm/e2e-vm-console.sh` 로 확인 (VM 시험). 헤드리스 Chrome 은 사설 주소로 가는 WebSocket 을 묻는 검사가 있어 시험에서만 끔.
   `6ecb9ff` 로 실제 NAS 에 설치.
+- 사용자(12-23): Windows 에서 폴더를 지울 때 "Unix User\nobody 권한 필요" → 원인: PUID 설정이 없어 root 로 도는 앱이 공유 폴더 안에 root 소유 폴더·파일을 만듦. SMB 는 nobody:users 라 그 안을 못 지움. 조회만 했고, 소유자 바꾸기와 앱 실행 계정 변경은 사용자 승인 대기.
 
 ## 5. 지금 진행 중 / 다음 할 일
 
