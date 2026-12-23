@@ -34,6 +34,7 @@ clean() { call DELETE '/api/v1/apps/rooter?data=1' >/dev/null; call DELETE /api/
 
 echo "===== 1. an app as root in a share"
 clean
+echo 'rm -rf /mnt/user/owners' | vm # what a stopped run left is fixed already and would not count
 call POST /api/v1/share-users "{\"name\":\"owntest\",\"password\":\"$PW\"}" | cut -c1-80; echo
 call POST /api/v1/shares '{"name":"owners","access":"private","users":["owntest"]}' | cut -c1-120; echo
 R=$(call POST /api/v1/apps/check "$(app)"); ok "the check warns" '[[ $R == *"공유 계정으로 실행"* ]]' "$R"

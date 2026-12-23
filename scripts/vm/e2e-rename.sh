@@ -81,8 +81,8 @@ ok "settings stay in freeraid.yaml (no openraid.yaml made)" '! grep -q "openraid
 ok "host name stays freeraid" 'grep -qx "freeraid" <<<"$OUT"'
 ok "boot entries keep their names" '! grep -q "openraid-" <<<"$OUT"'
 ok "label link OPENRAID -> the FREERAID stick" 'grep -q "OPENRAID ->" <<<"$OUT" && grep -q "FREERAID ->" <<<"$OUT"'
-UI=$(vps "$(tlsok)try { (Invoke-WebRequest -UseBasicParsing -Uri '$(vmbase)/').StatusCode } catch { [int]\$_.Exception.Response.StatusCode }")
-ok "web UI loads (settings name the old web folder)" '[ "$(echo $UI | tr -d "\r")" = 200 ]'
+UI=$(vps "$(tlsok)try { (New-Object Net.WebClient).DownloadString('$(vmbase)/') } catch { 'ERR ' + \$_.Exception.Message }") # Invoke-WebRequest trips over the certificate callback
+ok "web UI loads (settings name the old web folder)" 'grep -q "<title>\|_app/" <<<"$UI"'
 api /api/v1/array | python3 -c "import sys,json; a=json.load(sys.stdin); print('   array:', a['state'], a['dataDisks'], 'data', a['parityDisks'], 'parity')"
 api /api/v1/shares | python3 -c "import sys,json; print('   shares:', [s['name'] for s in json.load(sys.stdin)])"
 api /api/v1/apps | python3 -c "import sys,json; [print('   app', a['name'], a.get('state')) for a in json.load(sys.stdin) if a['name']=='legacyweb']"

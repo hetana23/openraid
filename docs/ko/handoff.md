@@ -233,7 +233,8 @@
 - 사용자(12-23): 결정 4가지 중 "파일 복구 기능 추가" → `internal/storage/snapraid/repair.go`(계획 `repair`): `-e check` 로 미리보기, `-e fix`, `-p bad scrub`. SnapRAID 로 직접 해 본 것: 마지막 동기화 뒤 바뀐 파일은 건드리지 않음, 되살릴 수 없는 파일은 이름에 `.unrecoverable` 이 붙어 원래 이름으로 되돌림. 패리티 디스크가 있어야 함. VM 시험은 `e2e-faults-disks.sh` 51번에 추가했고 통과.
 - 사용자(12-23): "둘 다 추천대로" → ① 동기화 중 전원이 끊긴 뒤 다음 동기화가 스스로 이어 감(`reasonsFor` 가 기록 파일 차이만으로는 막지 않음. 삭제 한도와 빈 디스크 경고는 그대로). ② 매일 05:30 고치기는 소유자만 바꾸고 읽기 전용 잠금은 풀지 않음(버튼은 풂). 공유한 `appdata` 는 그대로 둠. VM 시험(`e2e-faults-system` 47, `e2e-owners` 3) 통과.
 - **기존 VM 시험 전체(12-23, `80173d0`)**: 47개 중 43개 통과. 나머지 4개(docker, owners, faults-access, stage3)는 시험 쪽을 고침(브라우저 포트 29444, `forms` 형식, 콘솔 대신 SSH, "MAP FAILED" 문구). docker·faults-access·owners 는 새 코드로 다시 통과.
-  남은 것: ① `stage3` 의 "업데이트를 쓰는 도중 전원 끊김"은 전원을 끄기 전에 쓰기가 끝난 것으로 보임(새 버전으로 정상 부팅). 쓰는 도중에 끊기게 고쳤지만 아직 다시 돌리지 않음. ② `owners` 에서 자동 고치기 뒤 고친 파일 수(`ownersFixed`)가 한 번 비어 있었음. 파일은 고쳐져 있었고 원인은 모름. 시험이 실패하면 로그를 남기게 함. ③ `rename`·`vms-detail`·`vm-console` 은 `run-all` 에 없어 돌리지 않음.
+  12-24 에 마저 함: `stage3`(업데이트를 쓰는 도중 전원 끊김: `b.new` 가 남은 것으로 도중에 끊긴 것을 확인, 원래 슬롯으로 켜지고 다시 업데이트됨), `owners`, `vms-detail`, `vm-console` 통과. `rename` 은 웹 화면 확인 한 줄만 실패했는데 PowerShell 의 `Invoke-WebRequest` 가 인증서 콜백에서 멈춘 탓이라 `WebClient` 로 바꿈(업데이트된 그 VM 에서 화면이 열리는 것을 확인. 시험 전체를 다시 돌리지는 않음).
+  고친 파일 수(`ownersFixed`)가 비던 것은 멈춘 시험이 남긴, 이미 고쳐진 파일 때문이었음(제품은 맞음). 시험이 시작할 때 그 폴더를 지움.
 
 ## 5. 지금 진행 중 / 다음 할 일
 
