@@ -5,9 +5,9 @@
 param([string]$Url, [string[]]$Steps = @(), [string]$Out, [int]$Wait = 4, [int]$Width = 1280, [int]$Height = 900)
 $ErrorActionPreference = 'Stop'
 $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
-$p = Start-Process $chrome -PassThru -ArgumentList '--headless=new', '--disable-gpu', '--ignore-certificate-errors', '--lang=ko-KR', '--remote-debugging-port=9444', '--user-data-dir=C:\freeraid-dev\chrome-test', "--window-size=$Width,$Height", 'about:blank'
+$p = Start-Process $chrome -PassThru -ArgumentList '--headless=new', '--disable-gpu', '--ignore-certificate-errors', '--lang=ko-KR', '--remote-debugging-port=29444', '--user-data-dir=C:\freeraid-dev\chrome-test', "--window-size=$Width,$Height", 'about:blank'
 try {
-	for ($i = 0; $i -lt 50; $i++) { try { $t = (Invoke-RestMethod http://127.0.0.1:9444/json) | Where-Object type -eq page | Select-Object -First 1; if ($t) { break } } catch {}; Start-Sleep -Milliseconds 200 }
+	for ($i = 0; $i -lt 50; $i++) { try { $t = (Invoke-RestMethod http://127.0.0.1:29444/json) | Where-Object type -eq page | Select-Object -First 1; if ($t) { break } } catch {}; Start-Sleep -Milliseconds 200 }
 	$ws = New-Object Net.WebSockets.ClientWebSocket
 	$none = [Threading.CancellationToken]::None
 	$ws.ConnectAsync([Uri]$t.webSocketDebuggerUrl, $none).Wait()

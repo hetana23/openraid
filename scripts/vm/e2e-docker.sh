@@ -30,7 +30,7 @@ wait_state installed "one:running"
 a POST '' '{"name":"two","compose":"services:\n  two:\n    image: \"nginx:alpine\"\n    ports:\n      - \"8092:80\"\n    restart: unless-stopped\n"}' | cut -c1-120
 wait_state "both run" "one:running two:running"
 wait_for "ports, folders and start time" '"startedAt":"20.*"links":\[\{"host":8091,"app":80,"type":"tcp"\}\],"folders":\[\{"app":"/data","nas":""\}\]'
-has "the form reads it back" "$(a GET /one)" '"form":\{"image":"traefik/whoami"'
+has "the form reads it back" "$(a GET /one)" '"forms":\[\{"name":"one",[^]]*"image":"traefik/whoami"'
 a POST /two/restart '{}' | cut -c1-80; wait_state restarted "one:running two:running"
 
 echo "== terminal (real browser; the page itself needs an account)"
