@@ -8,9 +8,7 @@
 # SKIP_BUILD=1 uses the image already in the VM.
 set -u
 cd "$(dirname "$0")/../.."
-source scripts/vm/vmlib.sh
-source scripts/vm/netlib.sh
-export FR_SCHEME=https
+source scripts/vm/faultlib.sh
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 PW="Own-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 ok() { if eval "$2"; then echo "   ok: $1"; else echo "   FAIL: $1 ${3:-}"; fi; }
@@ -20,6 +18,7 @@ if [ "${SKIP_BUILD:-0}" != 1 ]; then
 fi
 IP=$(vmip | tr -d '\r')
 call() { at "$IP" "$@"; }
+NO_USER=1 fault_start # SSH: the serial console mixes kernel lines into the answers
 # In Windows: delete a folder in the share; prints GONE or STAYS.
 windel() {
 	vps "net use X: /delete /y 2>\$null | Out-Null; \$o = net use X: \\\\$IP\\owners /user:owntest $PW 2>&1; if (\$LASTEXITCODE -ne 0) { 'MAP FAILED: ' + (\$o -join ' ') } else { Remove-Item -Recurse -Force 'X:\\$1' -ErrorAction SilentlyContinue; if (Test-Path 'X:\\$1') { 'STAYS' } else { 'GONE' }; net use X: /delete /y | Out-Null }" | tail -1
@@ -53,17 +52,21 @@ echo "===== 3. the daily pass"
 # once; both are off meanwhile.
 timesync() { vps "Get-VMIntegrationService -VMName $FR_VM | Where-Object { \$_.Id -like '*2497F4DE-E9FA-4204-80E4-4B75C46419C0' } | $1-VMIntegrationService"; }
 timesync Disable
-con 'mkdir -p "/mnt/user/owners/by root"; echo x > "/mnt/user/owners/by root/a"; chmod 444 "/mnt/user/owners/by root/a"; systemctl mask --runtime --now systemd-timesyncd; date -s "05:29:15" >/dev/null; systemctl restart openraidd; sleep 60; journalctl -u openraidd -n 40 --no-pager | grep -c "share owners fixed"; stat -c "%U:%G" /mnt/user/owners/*/ ; stat -c "%U:%G:%a" "/mnt/user/owners/by root/a"' | grep : | tail -2 >"$TMP/daily"
-con 'systemctl unmask --runtime systemd-timesyncd; systemctl start systemd-timesyncd' >/dev/null
+vm <<'E' | grep : | tail -2 >"$TMP/daily"
+mkdir -p "/mnt/user/owners/by root"; echo x > "/mnt/user/owners/by root/a"; chmod 444 "/mnt/user/owners/by root/a"; systemctl mask --runtime --now systemd-timesyncd; date -s "05:29:15" >/dev/null; systemctl restart openraidd; sleep 60; journalctl -u openraidd -n 40 --no-pager | grep -c "share owners fixed"; stat -c "%U:%G" /mnt/user/owners/*/ ; stat -c "%U:%G:%a" "/mnt/user/owners/by root/a"
+E
+echo 'systemctl unmask --runtime systemd-timesyncd; systemctl start systemd-timesyncd' | vm
 timesync Enable
 ok "root's files handed over at 05:30" 'grep -q nobody:users "$TMP/daily" && ! grep -q root "$TMP/daily"' "$(cat "$TMP/daily")"
 ok "a locked file stays locked" 'grep -q nobody:users:444 "$TMP/daily"' "$(cat "$TMP/daily")"
-R=$(call GET /api/v1/shares); ok "the share says how many" '[[ $R == *"ownersFixed\":2"* ]]' "$R"
+R=$(call GET /api/v1/shares); ok "the share says how many" '[[ $R == *"ownersFixed\":2"* ]]' "$(grep -o '"name":"owners".*' <<<"$R") $(echo 'journalctl -u openraidd -b --no-pager | grep -E "starting|shutting|owners fixed|panic|Main process" | tail -8' | vm)"
 
 echo "===== 4. the shared account"
 call PUT /api/v1/apps/rooter "$(app $'    user: "${PUID}:${PGID}"\n')" | cut -c1-120; echo
 sleep 3; running; sleep 3
-con 'C=$(docker ps -q -f name=rooter); docker exec $C id -u; D=$(docker inspect -f "{{range .Mounts}}{{if eq .Destination \"/state\"}}{{.Source}}{{end}}{{end}}" $C); stat -c "%U:%G" $D/db; wc -l < $D/db; stat -c "%U:%G" /mnt/user/owners/x.trickplay' | tail -4 >"$TMP/sw"
+vm <<'E' | tail -4 >"$TMP/sw"
+C=$(docker ps -q -f name=rooter); docker exec $C id -u; D=$(docker inspect -f "{{range .Mounts}}{{if eq .Destination \"/state\"}}{{.Source}}{{end}}{{end}}" $C); stat -c "%U:%G" $D/db; wc -l < $D/db; stat -c "%U:%G" /mnt/user/owners/x.trickplay
+E
 ok "runs as nobody, its data moved over and grew" '[ "$(tr "\n" " " <"$TMP/sw")" = "65534 nobody:users 2 nobody:users " ]' "$(tr '\n' ' ' <"$TMP/sw")"
 R=$(windel x.trickplay); ok "Windows deletes its new files at once" '[ "$R" = GONE ]' "$R"
 clean

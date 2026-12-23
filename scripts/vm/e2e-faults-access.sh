@@ -44,7 +44,7 @@ R=$(win flt "Set-Content \$d\\big\\after ok; Get-Content \$d\\big\\after"); chec
 echo "===== 40 the password changes"
 OLD=$PW; PW="$PW-2"; call PUT /api/v1/share-users/flttest/password "{\"password\":\"$PW\"}" >/dev/null
 R=$(win flt "'NEW OK'"); N=$PW; PW=$OLD; R2=$(win flt "'OLD OK'"); PW=$N
-check 40 "new password works, the old one does not" '[[ $R == "NEW OK" && $R2 == "MAP FAILED"* ]]' "$R / $R2"
+check 40 "new password works, the old one does not" '[[ $R == "NEW OK" && $R2 == "MAP FAILED"* ]]' "$R / ${R2/MAP FAILED/refused}"
 
 echo "===== 44 no DNS"
 R=$(vm <<'E'
