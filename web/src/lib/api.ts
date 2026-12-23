@@ -139,6 +139,7 @@ export interface Share {
 	usageAt?: string; // when usedBytes was measured (daily)
 	ownersFixed?: number; // root's files the daily pass last handed over
 	ownersFixedAt?: string;
+	ownersOther?: number; // files of other accounts: Windows cannot delete them
 	nfs: boolean;
 	nfsMode?: NFSMode;
 	nfsHosts?: string[]; // empty: the local networks
@@ -207,6 +208,7 @@ export interface App {
 	running?: number;
 	op?: 'install' | 'update' | 'start' | 'stop' | 'restart' | 'remove' | 'backup';
 	error?: string;
+	trouble?: string; // it fails by itself (crashes, unhealthy)
 	lastBackup?: string; // RFC 3339
 	autostart?: boolean;
 	host?: boolean; // uses the NAS's own network

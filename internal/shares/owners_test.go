@@ -64,11 +64,43 @@ func TestFixOwners(t *testing.T) {
 	}
 	// One file, for an app's single-file data.
 	m.rootUID = uint32(os.Getuid())
-	if n, err := fixOwners(ctx, filepath.Join(app, "ibdata"), func(uint32) bool { return true }, m.Lchown); n != 1 || err != nil {
+	if n, err := fixOwners(ctx, filepath.Join(app, "ibdata"), func(uint32, bool) bool { return true }, m.Lchown); n != 1 || err != nil {
 		t.Errorf("file: %d %v", n, err)
 	}
 	m.Lchown = func(*os.Root, string) error { return os.ErrPermission }
 	if _, err := m.FixOwners(ctx, "data"); err == nil {
 		t.Error("a failure must be reported")
+	}
+}
+
+// The button also opens files their right owner may not write; the daily
+// pass leaves those (someone may want them so) and counts other accounts'.
+func TestFixLockedAndOthers(t *testing.T) {
+	m, _ := newManager(t)
+	m.CacheUp = func() bool { return true }
+	m.Lchown = func(*os.Root, string) error { return nil }
+	m.shares = []config.Share{{Name: "data"}}
+	dir := filepath.Join(m.Root, "mnt/user/data")
+	os.MkdirAll(dir, 0o755)
+	f := filepath.Join(dir, "ro")
+	os.WriteFile(f, nil, 0o444)
+	m.rootUID = 12345
+	if n, err := m.FixAllOwners(context.Background()); n != 0 || err != nil {
+		t.Fatalf("%d %v", n, err)
+	}
+	if fi, _ := os.Stat(f); fi.Mode().Perm() != 0o444 {
+		t.Error("the daily pass changed a mode")
+	}
+	if l := m.List(); l[0].OwnersOther != 2 || l[0].OwnersFixedAt != "" {
+		t.Errorf("%+v", l[0])
+	}
+	if _, err := m.FixOwners(context.Background(), "data"); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(f); fi.Mode().Perm() != 0o644 {
+		t.Errorf("mode %v", fi.Mode())
+	}
+	if l := m.List(); l[0].OwnersOther != 0 {
+		t.Error("still counted")
 	}
 }

@@ -52,6 +52,7 @@ type Backend struct {
 	unitDir   string
 	mounts    func() (map[string]mountInfo, error)
 	statfs    func(path string) (size, used uint64, err error)
+	inodes    func(path string) (total, free uint64, err error)
 	now       func() time.Time
 	discTTL   time.Duration
 	statusTTL time.Duration
@@ -86,6 +87,7 @@ type Backend struct {
 
 type mountInfo struct {
 	Source, FSType string
+	ReadOnly       bool
 }
 
 // New returns a backend for a validated config.
@@ -104,6 +106,7 @@ func New(s config.SnapRAIDConfig) *Backend {
 		unitDir:   UnitDir,
 		mounts:    readMountinfo,
 		statfs:    statfs,
+		inodes:    inodes,
 		now:       time.Now,
 		discTTL:   30 * time.Second,
 		statusTTL: 24 * time.Hour,
@@ -327,6 +330,48 @@ func (b *Backend) contentSpaceProblems(mounts map[string]mountInfo) []string {
 				path.Base(dir), gbs(free)))
 		}
 	}
+	return out
+}
+
+// cacheSpaceProblems warns before the SSD is full: apps, their databases and
+// VMs live there, and they stop or pause when it is.
+func (b *Backend) cacheSpaceProblems(mounts map[string]mountInfo) []string {
+	c := b.layout.Cache
+	if c == nil {
+		return nil
+	}
+	if _, up := mounts[c.Dir]; !up {
+		return nil
+	}
+	const what = "가득 차면 앱과 VM 이 멈춥니다. 쓰지 않는 파일이나 Docker 이미지를 지우세요"
+	var out []string
+	if size, used, err := b.statfs(c.Dir); err == nil && size > 0 && used >= size/10*9 {
+		out = append(out, fmt.Sprintf("SSD 풀이 %d%% 찼습니다 (남은 공간 %s) — %s", used*100/size, gbs(size-used), what))
+	}
+	// btrfs has no fixed number of files (total 0).
+	if total, free, err := b.inodes(c.Dir); err == nil && total > 0 && free < total/20 {
+		out = append(out, "SSD 풀에 만들 수 있는 파일 수가 거의 다 찼습니다 — "+what)
+	}
+	return out
+}
+
+// readOnlyProblems: a file system goes read-only by itself after errors on
+// its disk; every write then fails with a puzzling message.
+func (b *Backend) readOnlyProblems(mounts map[string]mountInfo) []string {
+	dirs := map[string]string{}
+	for _, d := range slices.Concat(b.layout.Data, b.layout.Parity) {
+		dirs[d.Dir] = d.Name
+	}
+	if b.layout.Cache != nil {
+		dirs[b.layout.Cache.Dir] = "SSD 풀"
+	}
+	var out []string
+	for dir, name := range dirs {
+		if m, up := mounts[dir]; up && m.ReadOnly {
+			out = append(out, name+" 이(가) 읽기 전용으로 바뀌어 파일을 쓸 수 없습니다 — 디스크 오류일 수 있습니다. 중요한 파일을 먼저 복사해 두고 디스크 상태를 확인하세요")
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 
@@ -626,6 +671,8 @@ func (b *Backend) Array(ctx context.Context) (storage.ArrayStatus, error) {
 		problems = append(problems, p)
 	}
 	problems = append(problems, b.contentSpaceProblems(mounts)...)
+	problems = append(problems, b.cacheSpaceProblems(mounts)...)
+	problems = append(problems, b.readOnlyProblems(mounts)...)
 	problems = append(problems, wearProblems(disks)...)
 	b.mu.Lock()
 	cacheErr := b.cacheErr
@@ -681,7 +728,11 @@ func (b *Backend) Array(ctx context.Context) (storage.ArrayStatus, error) {
 	if ch != nil {
 		snap.PendingChanges = ch.Pending()
 		snap.Added, snap.Removed, snap.Updated, snap.Moved = ch.Added, ch.Removed, ch.Updated, ch.Moved
-		snap.Warnings = append(snap.Warnings, ch.Warnings...)
+		for _, w := range ch.Warnings {
+			if !slices.Contains(snap.Warnings, w) { // status and diff say the same
+				snap.Warnings = append(snap.Warnings, w)
+			}
+		}
 	} else if st != nil {
 		snap.ChangesUnavailable = na
 	}
@@ -779,12 +830,18 @@ func parseMountinfo(s string) map[string]mountInfo {
 			continue
 		}
 		lf, rf := strings.Fields(left), strings.Fields(right)
-		if len(lf) < 5 || len(rf) < 2 {
+		if len(lf) < 6 || len(rf) < 2 {
 			continue
 		}
-		out[unescapeMount(lf[4])] = mountInfo{FSType: rf[0], Source: rf[1]}
+		out[unescapeMount(lf[4])] = mountInfo{FSType: rf[0], Source: rf[1], ReadOnly: hasRO(lf[5:]) || len(rf) > 2 && hasRO(rf[2:3])}
 	}
 	return out
+}
+
+// hasRO: the first field's comma list has "ro" (a mount's own options, or
+// its file system's: ext4 and btrfs turn read-only after errors).
+func hasRO(f []string) bool {
+	return len(f) > 0 && slices.Contains(strings.Split(f[0], ","), "ro")
 }
 
 // unescapeMount decodes the octal escapes mountinfo uses for spaces etc.
@@ -814,6 +871,14 @@ func statfs(path string) (size, used uint64, err error) {
 	}
 	bs := uint64(st.Bsize)
 	return st.Blocks * bs, (st.Blocks - st.Bfree) * bs, nil
+}
+
+func inodes(path string) (total, free uint64, err error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return 0, 0, err
+	}
+	return st.Files, st.Ffree, nil
 }
 
 // writeFileAtomic writes via a temp file + rename so a crash never leaves a

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -107,11 +109,18 @@ func (b *Backend) Scrub(ctx context.Context, opts storage.ScrubOptions, report f
 	return err
 }
 
+// reDamaged: "Error reading file '/mnt/disk3/a' at offset 0 for size 262144.
+// Input/output error." and "0%, 0 MB   Data error in file '…' at position '0',
+// diff bits 61/128" (both captured in the VM).
+var reDamaged = regexp.MustCompile(`(?:Error reading file|Data error in file|Input/Output error in file) '(.+?)' at `)
+
 // stream runs snapraid, turning progress lines into reports. Other lines are
 // returned through the error on failure so the job log explains what broke.
 func (b *Backend) stream(ctx context.Context, what string, args []string, report func(storage.Progress)) error {
 	start := b.now()
 	var last string
+	full := false
+	var damaged []string
 	cur := storage.Progress{Indefinite: true}
 	res, err := b.lineRun(ctx, func(line string) {
 		if p, ok := ParseProgress(line); ok {
@@ -131,6 +140,10 @@ func (b *Backend) stream(ctx context.Context, what string, args []string, report
 			return
 		}
 		last = t
+		if m := reDamaged.FindStringSubmatch(t); m != nil && !slices.Contains(damaged, m[1]) {
+			damaged = append(damaged, m[1])
+		}
+		full = full || strings.Contains(t, "Insufficient parity space") || strings.Contains(t, "No space left on device")
 		// Keep the last percentage; only the message changes.
 		upd := cur
 		upd.Message, upd.LogLine = t, t
@@ -138,6 +151,16 @@ func (b *Backend) stream(ctx context.Context, what string, args []string, report
 	}, "snapraid", args...)
 	if err != nil {
 		return err
+	}
+	if res.ExitCode != 0 && len(damaged) > 0 {
+		list, more := damaged, ""
+		if len(list) > 3 {
+			list, more = list[:3], fmt.Sprintf(" 외 %d개", len(damaged)-3)
+		}
+		return fmt.Errorf("읽지 못하거나 내용이 달라진 파일이 있습니다: %s%s. 그 파일을 다른 디스크에 복사해 두고 디스크 화면에서 상태를 확인하세요. 디스크가 고장 나기 시작한 것일 수 있습니다", strings.Join(list, ", "), more)
+	}
+	if res.ExitCode != 0 && full {
+		return errors.New("디스크에 남은 공간이 없어 동기화하지 못했습니다. 패리티 디스크에 따로 넣은 파일이 있으면 지우고, 데이터 디스크보다 작으면 더 큰 디스크로 바꾸세요. 그동안 새로 바뀐 파일은 보호되지 않습니다")
 	}
 	if res.ExitCode != 0 {
 		return fmt.Errorf("snapraid %s: exit %d: %s", what, res.ExitCode, last)

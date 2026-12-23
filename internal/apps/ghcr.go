@@ -141,11 +141,17 @@ func registryAuth(dir, ref string) string {
 	return base64.URLEncoding.EncodeToString(b)
 }
 
-// explain adds what to do when ghcr.io refuses an image.
+// explain adds what to do about a failure whose own words do not say it.
 func explain(out string) string {
 	l := strings.ToLower(out)
 	if strings.Contains(l, ghcr) && (strings.Contains(l, "denied") || strings.Contains(l, "unauthorized")) {
 		return out + "\n비공개 이미지이면 Docker 설정에서 GitHub 에 로그인하세요. 이미 로그인했으면 토큰이 만료되었을 수 있습니다."
+	}
+	switch {
+	case strings.Contains(l, "no space left on device"):
+		return "Docker 를 두는 디스크에 남은 공간이 없습니다. 파일이나 쓰지 않는 이미지를 지운 뒤 다시 하세요.\n" + out
+	case strings.Contains(l, "download failed after") || strings.Contains(l, "no such host") || strings.Contains(l, "dial tcp: lookup") || strings.Contains(l, "tls handshake timeout") || strings.Contains(l, "failed to resolve"):
+		return "이미지를 내려받지 못했습니다. 인터넷 연결을 확인하고 다시 하세요.\n" + out
 	}
 	return out
 }

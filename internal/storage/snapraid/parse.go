@@ -102,6 +102,10 @@ func ParseStatus(out string) Status {
 // normal state of an array that has never been synced.
 const noContent = "No content file found. Assuming empty."
 
+// contentDiffers replaces SnapRAID's "Content files '…' and '…' have a
+// different size! Likely one of the two is broken!".
+const contentDiffers = "SnapRAID 기록 파일(content)이 서로 다릅니다. 동기화 중에 전원이 꺼지면 생깁니다. 바뀌거나 지워진 파일 수가 예상과 맞으면 강제 동기화로 다시 맞추세요"
+
 // cleanWarnings drops SnapRAID warnings that are expected rather than
 // alarming (captured on a freshly created array in the VM):
 //   - "Free space info will be valid after the first sync." — always informational;
@@ -121,6 +125,11 @@ func cleanWarnings(ws []string, out string) ([]string, bool) {
 		// SnapRAID's "all the files ... are now missing" warning.
 		case strings.HasPrefix(w, "UUID is changed for disks"):
 		case fresh && strings.HasPrefix(w, "Content file") && strings.Contains(w, "not found"):
+		// The power went out while a sync saved its records (seen in the VM).
+		// The next sync writes them all again. What follows in the output
+		// ("Comparing...", the changed files) is not part of the warning.
+		case strings.HasPrefix(w, "Content files") && strings.Contains(w, "different size"):
+			kept = append(kept, contentDiffers)
 		default:
 			kept = append(kept, w)
 		}

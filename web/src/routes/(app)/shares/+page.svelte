@@ -185,6 +185,7 @@
 					{#if s.folder && s.folder !== s.name}<div class="mono muted">폴더: {s.path}</div>{/if}
 					{#if s.usageAt}<div class="caption muted" title={`${new Date(s.usageAt).toLocaleString('ko-KR')} 에 잼 (하루 한 번)`}>사용 {bytes(s.usedBytes)}</div>{/if}
 					{#if s.ownersFixed && s.ownersFixedAt}<div class="caption muted" title="앱이 root 로 만들어 Windows 에서 지울 수 없던 파일입니다 (매일 새벽 확인)">권한 자동 고침 {s.ownersFixed.toLocaleString('ko-KR')}개 · {new Date(s.ownersFixedAt).toLocaleDateString('ko-KR')}</div>{/if}
+					{#if s.ownersOther}<div class="caption warn" title="앱마다 필요한 소유자가 다를 수 있어 자동으로는 바꾸지 않습니다">다른 계정의 파일 {s.ownersOther.toLocaleString('ko-KR')}개. Windows 에서 안 지워지면 권한 고치기를 누르세요</div>{/if}
 				</td>
 				<td>{s.access ? accessLabel[s.access] : 'SMB'}{#if s.storage === 'cache'}<span class="muted">{' · SSD 풀'}</span>{/if}{#if s.recycle && !s.timeMachine}<div class="caption muted">휴지통 {s.recycleDays}일</div>{/if}{#if s.disksOn?.length && dataDisks.length > 1}<div class="caption muted" title={s.disks?.length ? `규칙: ${s.disks.join(', ')}` : '자동 배치'}>{s.disksOn.join(', ')}{s.disks?.length ? ' (지정)' : ''}</div>{/if}{#if s.nfsMode}<div class="caption muted">NFS {s.nfsMode === 'rw' ? '읽기·쓰기' : '읽기 전용'}</div>{/if}{#if s.timeMachine}<div class="caption muted">Time Machine{s.timeMachineGB ? ` ${s.timeMachineGB}GB` : ''}</div>{/if}</td>
 				<td class="caption">

@@ -70,6 +70,12 @@ echo "===== 3. check, stage, reboot into v2, confirm"
 apipost /api/v1/system/update/check >/dev/null
 st
 api /api/v1/system/update | python3 -c "import sys,json; a=json.load(sys.stdin).get('available'); print('  update offered:', a['version'][:24] if a else 'NONE (v2 is not newer)')"
+echo "  power cut while the update is written:"
+apipost /api/v1/system/update/stage >/dev/null; sleep 3
+vps "Stop-VM $FR_VM -TurnOff -Force; Start-VM $FR_VM; Start-Sleep 20" >/dev/null; waitboot
+expect a
+con 'mkdir -p /mnt/update; mount -o ro /dev/disk/by-label/FRUPDATE /mnt/update; ls /boot/loader/entries/ | grep -c .' | tail -1
+apipost /api/v1/system/update/check >/dev/null
 apipost /api/v1/system/update/stage >/dev/null; vm_wait_job
 st
 con 'ls /boot/loader/entries/; ls /boot/images/'

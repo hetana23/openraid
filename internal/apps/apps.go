@@ -116,6 +116,8 @@ type App struct {
 	// Health of its containers with a health check: healthy, unhealthy or
 	// starting ("" without one); Paused: all running ones are paused.
 	Health string `json:"health,omitempty"`
+	// Trouble: it fails by itself, and what is known about it.
+	Trouble string `json:"trouble,omitempty"`
 }
 
 // Link is a published port.
@@ -150,6 +152,9 @@ type Manager struct {
 	Chown  func(path string) error // nobody:users for appdata folders
 	// FixOwners gives what root owns at a path to nobody:users.
 	FixOwners func(ctx context.Context, path string) (int, error)
+	// PoolUp: the array's shares are mounted; Root relocates them in tests.
+	PoolUp func() bool
+	Root   string
 	// Async runs background operations; tests make it synchronous.
 	Async func(func())
 	// BackupRoot is where appdata backups go (on the parity-protected
@@ -173,10 +178,11 @@ type Manager struct {
 	updates   map[string]bool // app -> newer image in the registry
 	checkedAt time.Time
 
-	mu      sync.Mutex
-	ops     map[string]string // app -> operation in progress
-	errs    map[string]string // app -> last failure
-	problem string            // why the engine is not running though apps exist
+	mu       sync.Mutex
+	ops      map[string]string  // app -> operation in progress
+	errs     map[string]string  // app -> last failure
+	problem  string             // why the engine is not running though apps exist
+	troubles map[string]trouble // app -> failing by itself (trouble.go)
 }
 
 // New returns a manager with the system defaults.
@@ -379,7 +385,7 @@ func (m *Manager) compose(ctx context.Context, p Paths, name string, args ...str
 	}
 	res, err := m.Run(ctx, Compose, append(a, args...)...)
 	if err == nil && res.ExitCode != 0 {
-		err = errors.New(explain(lastLines(string(res.Output), 6)))
+		err = errors.New(lastLines(string(res.Output), 6))
 	}
 	return err
 }
@@ -437,22 +443,13 @@ func (m *Manager) prepareBindDirs(appdata, name string) error {
 			p := appdata
 			for _, part := range strings.Split(rel, string(filepath.Separator)) {
 				p = filepath.Join(p, part)
-				if _, err := os.Lstat(p); err == nil {
-					continue
-				}
-				if err := os.Mkdir(p, 0o775); err != nil {
+				if err := m.makeDir(p); err != nil {
 					return err
-				}
-				_ = os.Chmod(p, 0o775)
-				if m.Chown != nil {
-					if err := m.Chown(p); err != nil {
-						return err
-					}
 				}
 			}
 		}
 	}
-	return nil
+	return m.makeShareDirs(f)
 }
 
 // Start brings the apps up after the array started: the engine only when
@@ -531,7 +528,7 @@ func (m *Manager) setErr(name string, err error) {
 	if err == nil {
 		delete(m.errs, name)
 	} else {
-		m.errs[name] = err.Error()
+		m.errs[name] = explain(err.Error())
 	}
 }
 
@@ -600,7 +597,7 @@ func (m *Manager) List(ctx context.Context) ([]App, error) {
 	defer m.mu.Unlock()
 	out := make([]App, 0, len(names))
 	for _, n := range names {
-		a := App{Name: n, Ports: []int{}, Links: []Link{}, Folders: []Folder{}, Autostart: m.autostart(n), Op: m.ops[n], Error: m.errs[n], UpdateAvailable: m.updates[n]}
+		a := App{Name: n, Ports: []int{}, Links: []Link{}, Folders: []Folder{}, Autostart: m.autostart(n), Op: m.ops[n], Error: m.errs[n], Trouble: m.troubles[n].text, UpdateAvailable: m.updates[n]}
 		if t := backupAt[n]; !t.IsZero() {
 			a.LastBackup = t.Format(time.RFC3339)
 		}

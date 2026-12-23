@@ -31,7 +31,10 @@ func appOwned(s config.Share) bool {
 // OwnerFix is what the last daily pass changed in a share.
 type OwnerFix struct {
 	Fixed int
-	At    time.Time
+	// Others belong to an account that is neither root nor nobody. They are
+	// left alone (the app that made them may need them) but told.
+	Others int
+	At     time.Time
 }
 
 // FixRootOwned gives what root owns at path (a folder with everything in
@@ -39,7 +42,7 @@ type OwnerFix struct {
 // keeps its access whoever the owner is, one with an account of its own
 // would lose it.
 func FixRootOwned(ctx context.Context, path string) (int, error) {
-	return fixOwners(ctx, path, func(uid uint32) bool { return uid == 0 }, lchown)
+	return fixOwners(ctx, path, func(uid uint32, _ bool) bool { return uid == 0 }, lchown)
 }
 
 func lchown(r *os.Root, name string) error {
@@ -47,10 +50,11 @@ func lchown(r *os.Root, name string) error {
 	return r.Lchown(name, uid, gid)
 }
 
-// fixOwners changes the owner of what matches. It works inside an os.Root:
+// fixOwners changes the owner of what matches (its owner, and whether that
+// one may not write it). It works inside an os.Root:
 // a container can write in these folders while root walks them, and must
 // not lead the walk out with a symlink.
-func fixOwners(ctx context.Context, path string, match func(uid uint32) bool, chown func(*os.Root, string) error) (int, error) {
+func fixOwners(ctx context.Context, path string, match func(uid uint32, locked bool) bool, chown func(*os.Root, string) error) (int, error) {
 	r, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		return 0, err
@@ -70,7 +74,13 @@ func fixOwners(ctx context.Context, path string, match func(uid uint32) bool, ch
 			return nil
 		}
 		st, ok := fi.Sys().(*syscall.Stat_t)
-		if !ok || !match(st.Uid) {
+		// The owner must be able to change it; the rest of the mode stays.
+		need := fs.FileMode(0o600)
+		if d.IsDir() {
+			need = 0o700
+		}
+		locked := fi.Mode().Perm()&need != need
+		if !ok || !match(st.Uid, locked) {
 			return nil
 		}
 		if err := chown(r, p); err != nil {
@@ -79,12 +89,7 @@ func fixOwners(ctx context.Context, path string, match func(uid uint32) bool, ch
 			}
 			return nil
 		}
-		// The owner must be able to change it; the rest of the mode stays.
-		need := fs.FileMode(0o600)
-		if d.IsDir() {
-			need = 0o700
-		}
-		if fi.Mode().Perm()&need != need {
+		if locked {
 			_ = r.Chmod(p, fi.Mode().Perm()|need)
 		}
 		n++
@@ -115,7 +120,16 @@ func (m *Manager) FixOwners(ctx context.Context, name string) (int, error) {
 		return 0, &RefusedError{Reason: "공유 폴더의 디스크가 연결되지 않았습니다"}
 	}
 	nobody := uint32(nobodyUID())
-	return fixOwners(ctx, m.dir(s), func(uid uint32) bool { return uid != nobody }, m.lchown())
+	n, err := fixOwners(ctx, m.dir(s), func(uid uint32, locked bool) bool { return uid != nobody || locked }, m.lchown())
+	if err == nil {
+		m.mu.Lock()
+		if f, ok := m.fixes[s.Name]; ok {
+			f.Others = 0
+			m.fixes[s.Name] = f
+		}
+		m.mu.Unlock()
+	}
+	return n, err
 }
 
 // FixAllOwners is the daily pass: what root owns in every share.
@@ -123,6 +137,7 @@ func (m *Manager) FixAllOwners(ctx context.Context) (int, error) {
 	m.mu.Lock()
 	list := slices.Clone(m.shares)
 	m.mu.Unlock()
+	nobody := uint32(nobodyUID())
 	total := 0
 	var failed error
 	seen := map[string]bool{} // two shares of one folder
@@ -132,14 +147,24 @@ func (m *Manager) FixAllOwners(ctx context.Context) (int, error) {
 			continue
 		}
 		seen[dir] = true
-		n, err := fixOwners(ctx, dir, func(uid uint32) bool { return uid == m.rootUID }, m.lchown())
+		others := 0
+		n, err := fixOwners(ctx, dir, func(uid uint32, _ bool) bool {
+			if uid != m.rootUID && uid != nobody {
+				others++
+			}
+			return uid == m.rootUID
+		}, m.lchown())
 		total += n
-		if n > 0 {
+		if n > 0 || others > 0 || m.hasFix(s.Name) {
 			m.mu.Lock()
 			if m.fixes == nil {
 				m.fixes = map[string]OwnerFix{}
 			}
-			m.fixes[s.Name] = OwnerFix{Fixed: n, At: m.now()}
+			f := OwnerFix{Fixed: n, Others: others, At: m.now()}
+			if old := m.fixes[s.Name]; n == 0 {
+				f.Fixed, f.At = old.Fixed, old.At // the last time something was fixed
+			}
+			m.fixes[s.Name] = f
 			m.mu.Unlock()
 		}
 		if ctx.Err() != nil {
@@ -150,6 +175,13 @@ func (m *Manager) FixAllOwners(ctx context.Context) (int, error) {
 		}
 	}
 	return total, failed
+}
+
+func (m *Manager) hasFix(name string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.fixes[name]
+	return ok
 }
 
 func (m *Manager) lchown() func(*os.Root, string) error {

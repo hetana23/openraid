@@ -166,6 +166,7 @@
 								<Button disabled={!writable || !!busy} title="같은 디스크와 설정으로 새 VM 을 만듭니다" onclick={() => clone(v.name)}>{busy === 'clone' ? '복사 중…' : '복사'}</Button>
 								<Button variant="danger" disabled={!writable || !!busy} onclick={() => ((deleting = v.name), (withDisk = false))}>지우기…</Button>
 							{:else}
+								{#if v.state === 'paused'}<Button variant="primary" disabled={!writable || !!busy} title="멈춘 데서 이어 갑니다" onclick={() => run(v.name, () => api.startVM(v.name), `${v.name} 을(를) 이어서 실행합니다`)}>계속</Button>{/if}
 								<Button onclick={() => (console_ = v.name)}>화면</Button>
 								<Button disabled={!writable || !!busy} title="VM 의 전원 버튼을 누른 것과 같습니다" onclick={() => run(v.name, () => api.stopVM(v.name, false), `${v.name} 에 종료 신호를 보냈습니다`)}>종료</Button>
 								<Button variant="danger" disabled={!writable || !!busy} title="전원 코드를 뽑은 것과 같습니다" onclick={() => confirm(`${v.name} 을(를) 강제로 끌까요? 저장하지 않은 내용을 잃습니다.`) && run(v.name, () => api.stopVM(v.name, true), `${v.name} 을(를) 강제로 껐습니다`)}>강제 종료</Button>

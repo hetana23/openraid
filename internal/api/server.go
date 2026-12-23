@@ -700,5 +700,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
+	if strings.Contains(msg, "no space left on device") {
+		where := "디스크"
+		if strings.Contains(msg, "/boot/") {
+			where = "부팅 USB"
+		}
+		msg = where + "에 남은 공간이 없어 저장하지 못했습니다. 전에 저장된 내용은 그대로입니다 (" + msg + ")"
+	}
 	writeJSON(w, status, map[string]string{"error": msg})
 }

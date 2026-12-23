@@ -59,3 +59,14 @@ func TestExplain(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+func TestExplainPlainWords(t *testing.T) {
+	for out, want := range map[string]string{
+		"mkdir /mnt/cache/appdata/x: no space left on device":                                             "남은 공간이 없습니다",
+		`Error Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io on [::1]:53`: "인터넷 연결",
+	} {
+		if s := explain(out); !strings.Contains(s, want) || !strings.HasSuffix(s, out) {
+			t.Errorf("%q", s)
+		}
+	}
+}

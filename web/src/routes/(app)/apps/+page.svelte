@@ -167,6 +167,7 @@
 									<span>
 										<strong>{a.name}</strong>
 										<small class={a.op ? 'warn' : isOn(a) ? 'ok' : a.error ? 'danger' : 'muted'}>{a.op ? opLabel[a.op] : stateLabel[a.state]}{(a.services ?? 0) > 1 ? ` (${a.running}/${a.services})` : ''}{#if a.health && isOn(a)}<span class={a.health === 'healthy' ? 'ok' : a.health === 'unhealthy' ? 'danger' : 'warn'} title="앱이 스스로 하는 상태 검사(healthcheck)"> · {healthLabel[a.health]}</span>{/if}</small>
+										{#if a.trouble && !a.op}<small class="danger" title={a.trouble}>⚠ {a.trouble.replace(/^앱 [^:]+: /, '').split('.')[0]}</small>{/if}
 									</span>
 								</button>
 								{#if menu === a.name}

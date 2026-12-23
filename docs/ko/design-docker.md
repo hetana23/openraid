@@ -23,6 +23,8 @@
 | 패리티 | Docker 데이터·appdata 는 **SnapRAID 에서 제외**, 대신 **appdata 정기 백업**(앱을 잠깐 멈추고 어레이로 복사, 기본 매주) | 계속 바뀌는 데이터가 패리티에 섞이면 다른 디스크 파일의 복구까지 망친다 (VM 에서 확인한 실제 사례). 백업본은 패리티로 보호됨 |
 | 파일 소유자 | 템플릿 기본 `PUID=65534`, `PGID=100` (nobody:users) | 공유 폴더(SMB)와 소유자가 같아 앱이 만든 파일을 공유에서 바로 고칠 수 있다 |
 | PUID 를 모르는 이미지 | "공유 계정으로 실행" = `user: "${PUID}:${PGID}"`, `/dev/dri` 를 쓰면 `group_add: ["${RENDER_GID}"]` (openraidd 가 채움). 켜고 저장하면 앱을 멈추고 그 컨테이너의 앱 폴더에서 root 소유를 nobody:users 로 바꾼 뒤 시작 | root 로 공유에 쓰면 Windows 에서 못 지우는 파일이 생긴다. 계정 설정 없이 공유에 쓰는 앱은 저장할 때 경고. linuxserver 이미지는 root 로 시작해 스스로 바꾸므로 체크박스를 보이지 않음 |
+| 스스로 실패하는 앱 | 2분마다 봐서 두 번 연속이면 알림과 목록에 이유·마지막 로그 (`internal/apps/trouble.go`) | 계속 죽는 앱이 "꺼짐"으로만 보였다. 사용자가 끈 앱, 정상 종료(0)는 제외 |
+| 없어진 공유 폴더 | 앱을 켜기 전에 nobody:users 로 만든다 (풀이 마운트됐을 때만) | Docker 가 root 로 만들어 Windows 에서 쓸 수 없었다 |
 | 로그 | daemon.json: `log-driver json-file`, `max-size 10m`, `max-file 3` | 로그가 디스크를 채우지 않게 |
 | 재시작 | daemon.json 에 `live-restore` **쓰지 않음** | live-restore 면 dockerd 를 멈춰도 컨테이너가 살아 있어 어레이를 내릴 수 없다. openraidd 재시작은 dockerd 와 무관하고 dockerd 는 OS 업데이트(재부팅) 때만 바뀌므로 얻는 것이 없다 |
 | 네트워크 | 기본 bridge + 포트 매핑. 고급: host, macvlan(컨테이너가 LAN IP 를 직접 받음) | 처음엔 단순하게. 포트 충돌 검사: 관리 화면(설정의 listen/tls_listen, 80/443), 445(SMB), 22(SSH), 다른 앱이 쓰는 포트. **방화벽:** 앱 포트는 DNAT 라 input 이 아닌 forward 를 지나므로 openraid 테이블의 forward 체인에서 `ct status dnat` 연결을 LAN 출발만 허용 (공유기 포트포워딩으로 열어도 밖에서는 안 닿음) |

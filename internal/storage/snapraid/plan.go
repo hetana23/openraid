@@ -265,7 +265,11 @@ func (b *Backend) reasonsFor(changes Changes) []string {
 	reasons := slices.Clone(changes.Warnings)
 	b.mu.Lock()
 	if b.status != nil {
-		reasons = append(reasons, b.status.Warnings...)
+		for _, w := range b.status.Warnings {
+			if !slices.Contains(reasons, w) { // diff and status say the same
+				reasons = append(reasons, w)
+			}
+		}
 	}
 	b.mu.Unlock()
 	if limit := b.cfg.Safety.MaxDeletedBeforeSync; changes.Removed > limit {

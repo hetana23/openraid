@@ -56,7 +56,7 @@ func TestParseStatusInterruptedSync(t *testing.T) {
 // Real warning after a hard reset right after a sync.
 func TestParseStatusContentMismatch(t *testing.T) {
 	s := ParseStatus(sample(t, "status-content-mismatch.txt"))
-	if len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "different size! Likely one of the two is broken!") {
+	if len(s.Warnings) != 1 || s.Warnings[0] != contentDiffers {
 		t.Errorf("warnings = %q", s.Warnings)
 	}
 	if s.Files != 6 || s.SyncInProgress {
@@ -158,5 +158,14 @@ func TestUUIDChangeIsNotAWarning(t *testing.T) {
 	out := "WARNING! UUID is changed for disks: 'disk2'. Inodes are not used to detect move operations.\n" + sample(t, "diff-clean.txt")
 	if c := ParseDiff(out); len(c.Warnings) != 0 {
 		t.Errorf("warnings = %q", c.Warnings)
+	}
+}
+
+// Captured in the VM: the power went out during a sync, then files were
+// deleted. The list of files ran into the warning.
+func TestParseDiffContentMismatch(t *testing.T) {
+	c := ParseDiff("Loading state from /mnt/disk1/.snapraid.content...\nWARNING! Content files '/mnt/disk1/.snapraid.content' and\n'/mnt/disk2/.snapraid.content' have a different size!\nLikely one of the two is broken!\nComparing...\nremove flt/keep/1\nremove flt/keep/2\n\n       9 equal\n       0 added\n       2 removed\n")
+	if len(c.Warnings) != 1 || c.Warnings[0] != contentDiffers || c.Removed != 2 || c.Equal != 9 {
+		t.Errorf("%+v", c)
 	}
 }

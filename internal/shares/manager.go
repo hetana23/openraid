@@ -42,7 +42,10 @@ type Share struct {
 	// nobody:users, and when (owners.go).
 	OwnersFixed   int    `json:"ownersFixed,omitempty"`
 	OwnersFixedAt string `json:"ownersFixedAt,omitempty"`
-	SMB           bool   `json:"smb"`
+	// OwnersOther: files of accounts other than root and nobody, which
+	// Windows cannot delete either.
+	OwnersOther int  `json:"ownersOther,omitempty"`
+	SMB         bool `json:"smb"`
 	// Recycle: deleted files stay in #recycle for RecycleDays days.
 	Recycle     bool `json:"recycle"`
 	RecycleDays int  `json:"recycleDays"`
@@ -179,7 +182,10 @@ func (m *Manager) List() []Share {
 			out[len(out)-1].UsedBytes, out[len(out)-1].UsageAt = n, m.usageAt.Format(time.RFC3339)
 		}
 		if f, ok := m.fixes[s.Name]; ok {
-			out[len(out)-1].OwnersFixed, out[len(out)-1].OwnersFixedAt = f.Fixed, f.At.Format(time.RFC3339)
+			out[len(out)-1].OwnersOther = f.Others
+			if f.Fixed > 0 {
+				out[len(out)-1].OwnersFixed, out[len(out)-1].OwnersFixedAt = f.Fixed, f.At.Format(time.RFC3339)
+			}
 		}
 	}
 	return out

@@ -277,6 +277,7 @@ func run() error {
 		}
 		appsMgr.SetConfig(cfg.Apps, *cfgPath)
 		appsMgr.DiskAppData = b.DiskAppData
+		appsMgr.PoolUp = func() bool { return isMountPoint(b.PoolMount()) }
 		appsMgr.Notify = func(title, msg string) { notifier.Notify(notify.LevelInfo, title, msg) }
 		replicaMgr = replica.New(filepath.Join(filepath.Dir(*cfgPath), "backup-jobs"), layout.Writable, b.PoolMount())
 		replicaMgr.PoolUp = func() bool { return isMountPoint(b.PoolMount()) }
@@ -297,7 +298,9 @@ func run() error {
 		appsMgr.SetReserved(reservedPorts(listenPort(cfg.Server.Listen), listenPort(cfg.Server.TLSListen)))
 		// Sync/scrub and app maintenance, rebuilt whenever a setting changes.
 		osCheck := osUpdateCheck(ctx, updater, notifier)
-		reschedule = func() { setSchedules(ctx, sched, jobManager, b, appsMgr, sharesMgr, scriptsMgr, replicaMgr, osCheck) }
+		reschedule = func() {
+			setSchedules(ctx, sched, jobManager, b, appsMgr, sharesMgr, scriptsMgr, replicaMgr, osCheck, notifier)
+		}
 		scriptsMgr.OnChange = reschedule
 		replicaMgr.OnChange = reschedule
 		b.OnSettings = reschedule
@@ -619,6 +622,9 @@ func run() error {
 			if appsMgr != nil && appsMgr.Problem() != "" {
 				w = append(w, appsMgr.Problem())
 			}
+			if appsMgr != nil {
+				w = append(w, appsMgr.TroubleTexts()...)
+			}
 			if *fallbackPath == "" {
 				return w
 			}
@@ -648,6 +654,9 @@ func run() error {
 		}
 		if *fallbackPath != "" {
 			out = append(out, bootUSBProblems()...)
+		}
+		if appsMgr != nil {
+			out = append(out, appsMgr.Troubles(ctx)...)
 		}
 		return out
 	})
@@ -735,7 +744,10 @@ func osUpdateCheck(ctx context.Context, u *update.Manager, n *notify.Manager) *s
 	}}
 }
 
-func setSchedules(ctx context.Context, sched *schedule.Scheduler, jm *jobs.Manager, b *snapraid.Backend, am *apps.Manager, sh *shares.Manager, sm *scripts.Manager, rm *replica.Manager, osCheck *schedule.Entry) {
+// toldWriters: the apps last named for making root's files in the shares.
+var toldWriters string
+
+func setSchedules(ctx context.Context, sched *schedule.Scheduler, jm *jobs.Manager, b *snapraid.Backend, am *apps.Manager, sh *shares.Manager, sm *scripts.Manager, rm *replica.Manager, osCheck *schedule.Entry, nt *notify.Manager) {
 	run := func(kind string, op func(context.Context, func(storage.Progress)) error) func() {
 		return func() {
 			_, err := jm.Start(kind, "schedule", func(ctx context.Context, report func(storage.Progress), log func(string)) error {
@@ -787,6 +799,10 @@ func setSchedules(ctx context.Context, sched *schedule.Scheduler, jm *jobs.Manag
 				slog.Warn("share owners", "fixed", n, "err", err)
 			} else if n > 0 {
 				slog.Info("share owners fixed", "entries", n)
+				if by := strings.Join(am.RootWriters(), ", "); by != "" && by != toldWriters && nt != nil {
+					toldWriters = by // once per set of apps, not every day
+					nt.Notify(notify.LevelWarning, "앱이 만든 파일의 권한을 고쳤습니다", fmt.Sprintf("공유 폴더에서 Windows 로 지울 수 없던 파일 %d개를 고쳤습니다. 만들었을 수 있는 앱: %s. 앱 편집에서 \"공유 계정으로 실행\"을 켜면 다시 생기지 않습니다.", n, by))
+				}
 			}
 		}},
 		{Name: "recycle-clean", Spec: "15 5 * * *", Run: func() {
@@ -853,6 +869,10 @@ func bootUSBProblems() []string {
 			return []string{"부팅 USB 가 다시 연결됐지만 마운트하지 못했습니다 — 다시 시작하세요"}
 		}
 		slog.Info("boot USB is back; remounted /boot")
+	}
+	var st syscall.Statfs_t
+	if err := syscall.Statfs("/boot", &st); err == nil && st.Bavail*uint64(st.Bsize) < 32<<20 {
+		return []string{"부팅 USB 에 남은 공간이 거의 없습니다 — 설정이 저장되지 않을 수 있습니다. USB 에 직접 넣은 파일이 있으면 지우세요"}
 	}
 	return nil
 }

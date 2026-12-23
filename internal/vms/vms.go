@@ -201,6 +201,9 @@ func (m *Manager) List(ctx context.Context) []Status {
 		m.mu.Lock()
 		s.Error = m.errs[v.Name]
 		m.mu.Unlock()
+		if s.State == "paused" && s.Error == "" {
+			s.Error = "디스크에 쓰지 못해 멈췄습니다 (VM 디스크가 있는 곳의 공간 부족일 수 있음). 공간을 비운 뒤 \"계속\"을 누르면 하던 데서 이어 갑니다"
+		}
 		out = append(out, s)
 	}
 	return out
@@ -491,7 +494,12 @@ func (m *Manager) Start(ctx context.Context, name string) (err error) {
 	if err != nil {
 		return refuse("%s", err)
 	}
-	if m.state(ctx, name) != "stopped" {
+	switch m.state(ctx, name) {
+	case "stopped":
+	case "paused": // QEMU stops a guest whose disk has no room; it goes on where it was
+		_, err := m.QMP(ctx, filepath.Join(m.run(name), "qmp.sock"), "cont")
+		return err
+	default:
 		return nil
 	}
 	if !m.HasKVM() {
