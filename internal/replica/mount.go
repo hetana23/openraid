@@ -87,7 +87,7 @@ func (m *Manager) Test(ctx context.Context, old string, j Job) error {
 		j.Mode = Mirror
 	}
 	j.Schedule = "off"
-	if err := m.check(&j); err != nil {
+	if err := check(&j); err != nil {
 		return err
 	}
 	pw := j.Password

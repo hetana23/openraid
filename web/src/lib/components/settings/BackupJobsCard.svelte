@@ -146,6 +146,7 @@
 								<Button variant="danger" disabled={!writable || j.running} onclick={() => remove(j)} title="지우기"><Trash size={14} /></Button>
 							</td>
 						</tr>
+						{#if j.paused}<tr><td colspan="5" class="caption warn">멈춤: 설정 복원으로 돌아온 작업입니다. 공유 폴더의 파일을 확인한 뒤 편집에서 {j.user && !j.hasPassword ? '비밀번호를 넣고 ' : ''}저장하면 다시 시작합니다.</td></tr>{/if}
 					{/each}
 				</tbody>
 			</table>

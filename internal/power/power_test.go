@@ -159,6 +159,29 @@ func TestRecorders(t *testing.T) {
 	}
 }
 
+func TestDownloading(t *testing.T) {
+	for _, c := range []struct{ cgroup, file, flags, want string }{
+		{"0::/system.slice/docker-1.scope", "/downloads/a.mp4.part", "0100001", "a.mp4.part"},
+		{"0::/system.slice/docker-1.scope", "/stage/ab.wav.part3", "02", "ab.wav.part3"},
+		{"0::/system.slice/docker-1.scope", "/downloads/.RJ1.zip.partial", "01", ".RJ1.zip.partial"},
+		{"0::/system.slice/docker-1.scope", "/downloads/a.mp4.part", "0100000", ""}, // only read
+		{"0::/system.slice/docker-1.scope", "/downloads/.ab.parts", "02", ""},       // qBittorrent
+		{"0::/system.slice/docker-1.scope", "/config/app.db", "02", ""},
+		{"0::/system.slice/smbd.service", "/mnt/user/data/a.part", "02", ""},
+	} {
+		d := t.TempDir()
+		for _, s := range []string{"fd", "fdinfo"} {
+			os.MkdirAll(filepath.Join(d, "7", s), 0o755)
+		}
+		os.WriteFile(filepath.Join(d, "7", "cgroup"), []byte(c.cgroup+"\n"), 0o644)
+		os.Symlink(c.file, filepath.Join(d, "7", "fd", "5"))
+		os.WriteFile(filepath.Join(d, "7", "fdinfo", "5"), []byte("pos:\t0\nflags:\t"+c.flags+"\nmnt_id:\t1\n"), 0o644)
+		if got := downloading(d); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+}
+
 func TestBeforeShutdown(t *testing.T) {
 	m, _ := newEnv(t)
 	alarm := func() string { b, _ := os.ReadFile(filepath.Join(m.RTC, "wakealarm")); return string(b) }

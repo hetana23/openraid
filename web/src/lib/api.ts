@@ -760,6 +760,7 @@ export interface BackupJob {
 	mode: 'mirror' | 'versions';
 	keepDays: number;
 	schedule: string; // cron or "off"
+	paused?: boolean; // came back from a settings backup: waits for a save
 	hasPassword: boolean;
 	running: boolean;
 	progress?: string;

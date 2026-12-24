@@ -54,7 +54,7 @@ if (fake) {
 await open('/system#power');
 await sleep(1500);
 const text = await js(`document.body.innerText`);
-ok('the page says that it waits', text?.includes('녹화나 영상 변환 중이라 기다리고 있습니다'), text?.slice(0, 200));
-ok('and that recordings end first', text?.includes('녹화·영상 변환과 동기화 같은 작업은 끝난 뒤에 끕니다'));
+ok('the page says that it waits', text?.includes('녹화·영상 변환이나 내려받기 중이라 기다리고 있습니다'), text?.slice(0, 200));
+ok('and that recordings end first', text?.includes('녹화·영상 변환, 앱의 내려받기, 동기화는 끝난 뒤에 끕니다'));
 await shot('power-waiting');
 process.exit(0);

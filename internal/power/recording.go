@@ -5,6 +5,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -17,8 +19,49 @@ var recorders = map[string]bool{
 	"ffmpeg": true, "minyami": true, "N_m3u8DL-RE": true, "N_m3u8DL-CLI": true,
 }
 
-// Recording names a recorder that runs now, "" when there is none.
-func Recording() string { return recording("/proc") }
+// unfinished are the names downloads have until they are complete. Not
+// qBittorrent's (.!qB): a torrent can take days and goes on by itself.
+var unfinished = regexp.MustCompile(`\.(part\d*|partial|download|crdownload)$`)
+
+// Recording names a recorder that runs now, or the file an app is
+// downloading; "" when there is none.
+func Recording() string {
+	if r := recording("/proc"); r != "" {
+		return r
+	}
+	return downloading("/proc")
+}
+
+// downloading finds a file that a container has open for writing under an
+// unfinished name: apps that download by themselves start no program.
+func downloading(proc string) string {
+	dirs, _ := filepath.Glob(filepath.Join(proc, "[0-9]*"))
+	for _, d := range dirs {
+		if b, err := os.ReadFile(filepath.Join(d, "cgroup")); err != nil || !bytes.Contains(b, []byte("docker")) {
+			continue
+		}
+		fds, _ := os.ReadDir(filepath.Join(d, "fd"))
+		for _, f := range fds {
+			to, err := os.Readlink(filepath.Join(d, "fd", f.Name()))
+			if err == nil && unfinished.MatchString(to) && writes(filepath.Join(d, "fdinfo", f.Name())) {
+				return path.Base(to)
+			}
+		}
+	}
+	return ""
+}
+
+// writes reads the open flags (octal; the low two bits are the access mode).
+func writes(fdinfo string) bool {
+	b, _ := os.ReadFile(fdinfo)
+	for line := range strings.Lines(string(b)) {
+		if v, ok := strings.CutPrefix(line, "flags:"); ok {
+			n, err := strconv.ParseUint(strings.TrimSpace(v), 8, 64)
+			return err == nil && n&3 != 0
+		}
+	}
+	return false
+}
 
 func recording(proc string) string {
 	files, _ := filepath.Glob(filepath.Join(proc, "[0-9]*", "cmdline"))

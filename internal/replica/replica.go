@@ -83,6 +83,10 @@ type Job struct {
 	KeepDays int    `yaml:"keep_days,omitempty" json:"keepDays"`
 	// Schedule: a cron expression, or "off" (by hand only).
 	Schedule string `yaml:"schedule" json:"schedule"`
+	// Paused: came back from a settings backup. It does not run by itself
+	// until it is saved again: the folders may not be filled yet, and a
+	// mirror would empty the good copy.
+	Paused bool `yaml:"paused,omitempty" json:"paused,omitempty"`
 
 	// Status (not saved here).
 	HasPassword bool    `yaml:"-" json:"hasPassword"`
@@ -272,7 +276,22 @@ func cleanPath(p string) (string, bool) {
 	return p, true
 }
 
-func (m *Manager) check(j *Job) error {
+// Restored checks a job from a settings backup and pauses it.
+func Restored(name string, data []byte) (Job, []byte, error) {
+	var j Job
+	if err := yaml.Unmarshal(data, &j); err != nil {
+		return j, nil, err
+	}
+	j.Name = name
+	if err := check(&j); err != nil {
+		return j, nil, err
+	}
+	j.Paused = j.Schedule != "off"
+	out, err := yaml.Marshal(j)
+	return j, out, err
+}
+
+func check(j *Job) error {
 	var ok bool
 	switch {
 	case !nameRE.MatchString(j.Name):
@@ -310,9 +329,10 @@ func (m *Manager) Save(old string, j Job) error {
 	if !m.Writable {
 		return refuse("설정이 부팅 USB에 저장되지 않는 상태라 바꿀 수 없습니다")
 	}
-	if err := m.check(&j); err != nil {
+	if err := check(&j); err != nil {
 		return err
 	}
+	j.Paused = false
 	if j.Mode == Mirror {
 		j.KeepDays = 0
 	} else if j.KeepDays == 0 {
@@ -389,7 +409,7 @@ func (m *Manager) changed() {
 func (m *Manager) Scheduled() map[string]string {
 	out := map[string]string{}
 	for _, n := range m.Names() {
-		if j, err := m.load(n); err == nil && j.Schedule != "off" && ValidSchedule(j.Schedule) == nil {
+		if j, err := m.load(n); err == nil && !j.Paused && j.Schedule != "off" && ValidSchedule(j.Schedule) == nil {
 			out[n] = j.Schedule
 		}
 	}

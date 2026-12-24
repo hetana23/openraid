@@ -25,7 +25,8 @@ type Status struct {
 	// Missed are scheduled tasks that fall into the time the NAS is off. When
 	// nothing turns it on again, that can be any of them.
 	Missed []string `json:"missed,omitempty"`
-	// Waiting: the switch-off time has come, but a recording still runs.
+	// Waiting: the switch-off time has come, but a recording or
+	// a download still runs.
 	Waiting bool `json:"waiting,omitempty"`
 }
 
@@ -41,7 +42,7 @@ type Manager struct {
 	RTC        string                                           // sysfs folder of the clock
 	Missed     func(within func(clock time.Time) bool) []string // tasks that would not run
 	Busy       func() bool                                      // a job runs: wait for it
-	Recording  func() string                                    // a program that records, "" for none
+	Recording  func() string                                    // what records or downloads, "" for none
 	Notify     func(title, msg string)
 	Shutdown   func()
 
@@ -215,7 +216,7 @@ func (m *Manager) tick(now time.Time) {
 	}
 	if late {
 		if m.records != "" {
-			m.Notify("예약 종료를 하지 않았습니다", "녹화나 영상 변환("+m.records+")이 끝나지 않아 NAS 를 켜 두었습니다.")
+			m.Notify("예약 종료를 하지 않았습니다", "녹화·영상 변환이나 내려받기("+m.records+")가 끝나지 않아 NAS 를 켜 두었습니다.")
 		}
 		m.forget()
 		return
@@ -223,7 +224,7 @@ func (m *Manager) tick(now time.Time) {
 	if m.Recording != nil {
 		if r := m.Recording(); r != "" {
 			if m.records == "" {
-				slog.Info("scheduled power off waits for a recording", "program", r)
+				slog.Info("scheduled power off waits for a recording or download", "what", r)
 			}
 			m.records, m.quiet = r, 0
 			return
