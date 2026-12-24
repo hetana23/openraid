@@ -4,6 +4,7 @@
 	import { api, type App, type DockerSpace } from '#lib/api.ts';
 	import { useApps, useArray, useSystem } from '#lib/live.svelte.ts';
 	import { ago, bytes } from '#lib/format.ts';
+	import { otherPorts } from '#lib/ports.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import Switch from '#lib/ui/Switch.svelte';
@@ -207,8 +208,11 @@
 						<td class="c-port">
 							{#if a.webPort || a.ports?.length}
 								{#if a.webPort && isOn(a)}<a class="link" href={web(a)} target="_blank" rel="noopener">{a.webPort}</a>{:else}{a.webPort || a.ports![0]}{/if}
-								{@const more = (a.ports?.length ?? 1) - 1}
-								<small class="muted">{a.host ? 'NAS 네트워크' : a.address ? a.address : a.via?.length ? `${a.via.join(', ')} 를 거침` : more > 0 ? `외 ${more}개` : ''}</small>
+								{#each otherPorts(a, list) as p (p.from)}
+									<small class="muted">{#if p.app?.webPort === p.from && isOn(p.app)}<a class="link" href={web(p.app)} target="_blank" rel="noopener">{p.from}</a>{:else}{p.from}{p.to > p.from ? `–${p.to}` : ''}{/if}{p.app ? ` ${p.app.name}` : ''}</small>
+								{/each}
+								{@const where = a.host ? 'NAS 네트워크' : a.address ? a.address : a.via?.length ? `${a.via.join(', ')} 를 거침` : ''}
+								{#if where}<small class="muted">{where}</small>{/if}
 							{:else}<span class="muted">—</span>{/if}
 						</td>
 						<td class="c-dir">
