@@ -24,6 +24,7 @@
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import History from '@lucide/svelte/icons/history';
 	import Download from '@lucide/svelte/icons/download';
+	import CloudDownload from '@lucide/svelte/icons/cloud-download';
 
 	const apps = useApps();
 	const system = useSystem();
@@ -145,7 +146,7 @@
 	<div><span>CPU</span><strong>{sum((a) => a.cpuPercent).toFixed(1)}%</strong></div>
 	<div><span>메모리</span><strong>{bytes(sum((a) => a.memBytes))} {#if memTotal}<small>/ {bytes(memTotal)}</small>{/if}</strong></div>
 	<div><span>앱 저장 공간</span><strong>{space ? bytes(space.images + space.appData + space.logs) : '—'}</strong></div>
-	<div><span>업데이트</span><strong>{outdated.length}개</strong></div>
+	<div><span>업데이트</span><strong>{list.some((a) => a.updateChecked || a.updateAvailable) ? `${outdated.length}개` : '—'}</strong></div>
 </div>
 
 {#if list.length}
@@ -191,6 +192,7 @@
 										{/if}
 										<hr />
 										<button type="button" role="menuitem" disabled={!can || !!a.op} onclick={() => goto(`/apps/new?edit=${a.name}`)}><Pencil /> 편집</button>
+										<button type="button" role="menuitem" disabled={!can || !!a.op || off} title="새 이미지가 있으면 받아서 앱을 다시 만듭니다. 설정과 데이터는 그대로입니다. 멈춰 둔 앱은 켜집니다" onclick={() => run(() => api.updateAppImages(a.name), `${a.name}: 새 이미지를 받는 중입니다. 새 것이 있으면 앱이 잠깐 다시 시작됩니다`)}><CloudDownload /> 새 이미지 받기</button>
 										<button type="button" role="menuitem" disabled={!can} title="새 버전을 찾으면 바로 적용합니다 (Docker 설정의 새 버전 확인 일정)" onclick={() => run(() => api.setAppAutoUpdate(a.name, !a.autoUpdate), a.autoUpdate ? `${a.name}: 자동 업데이트 끔` : `${a.name}: 자동 업데이트 켬`)}><Download /> 자동 업데이트 {a.autoUpdate ? '끄기' : '켜기'}</button>
 										<button type="button" role="menuitem" disabled={!can || !!a.op} onclick={() => openRestore(a.name)}><History /> 백업에서 되돌리기…</button>
 										<button type="button" role="menuitem" class="danger" disabled={!can || !!a.op} onclick={() => ((deleting = a.name), (removeData = false))}><Trash /> 지우기</button>
@@ -202,7 +204,8 @@
 						<td class="c-ver">
 							{#if a.updateAvailable}
 								<button type="button" class="update" disabled={!can || !!a.op} title="새 버전을 받습니다. 시작되지 않으면 이전 버전으로 되돌립니다" onclick={() => run(() => api.updateAppImages(a.name), `${a.name} 앱을 업데이트하는 중입니다`)}>업데이트 적용</button>
-							{:else}<span class="ok">최신</span>{/if}
+							{:else if a.updateChecked}<span class="ok">최신</span>
+							{:else}<span class="muted" title="위의 업데이트 확인을 누르면 새 버전이 있는지 알아봅니다">확인 안 함</span>{/if}
 							<small class="muted">{a.image.replace(/^(lscr\.io|docker\.io)\//, '').replace(/:latest$/, '')}</small>
 						</td>
 						<td class="c-port">

@@ -137,13 +137,15 @@ func (m *Manager) CheckUpdates(ctx context.Context) error {
 	if !m.engineUp(ctx) {
 		return &RefusedError{Reason: "Docker 엔진이 돌고 있지 않습니다"}
 	}
-	found := map[string]bool{}
+	found, checked := map[string]bool{}, map[string]bool{}
 	var firstErr error
 	for _, n := range m.Names() {
+		checked[n] = true
 		for _, ref := range images(filepath.Join(m.appDir(n), "compose.yaml")) {
 			out, err := m.imageOutdated(ctx, ref)
 			if err != nil {
 				slog.Warn("update check", "app", n, "image", ref, "err", err)
+				checked[n] = false
 				if firstErr == nil {
 					firstErr = fmt.Errorf("%s: %w", ref, err)
 				}
@@ -154,7 +156,7 @@ func (m *Manager) CheckUpdates(ctx context.Context) error {
 		}
 	}
 	m.mu.Lock()
-	m.updates, m.checkedAt = found, time.Now()
+	m.updates, m.checked, m.checkedAt = found, checked, time.Now()
 	var fresh []string // not told yet, and not updating by themselves
 	for n := range found {
 		if !m.told[n] && !m.ownAutoUpdate(n, m.cfg.AutoUpdate) {
@@ -205,6 +207,10 @@ func (m *Manager) ApplyUpdate(ctx context.Context, name string) error {
 		if err == nil {
 			m.mu.Lock()
 			delete(m.updates, name)
+			if m.checked == nil {
+				m.checked = map[string]bool{}
+			}
+			m.checked[name] = true
 			m.mu.Unlock()
 			m.rejoin(ctx, p, name)
 			return nil

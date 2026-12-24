@@ -95,6 +95,9 @@ type App struct {
 	CPUPercent      float64 `json:"cpuPercent"`
 	MemBytes        uint64  `json:"memBytes"`
 	UpdateAvailable bool    `json:"updateAvailable"`
+	// UpdateChecked: its images were compared with the registry (or pulled)
+	// since the service started; without it nothing is known about updates.
+	UpdateChecked bool `json:"updateChecked"`
 
 	Autostart bool `json:"autostart"`
 	// AutoUpdate: updates by itself when a new version is found.
@@ -177,6 +180,7 @@ type Manager struct {
 	usageC    usageCache
 	updates   map[string]bool // app -> newer image in the registry
 	checkedAt time.Time
+	checked   map[string]bool // apps whose images were all compared, or pulled
 
 	mu       sync.Mutex
 	ops      map[string]string  // app -> operation in progress
@@ -597,7 +601,7 @@ func (m *Manager) List(ctx context.Context) ([]App, error) {
 	defer m.mu.Unlock()
 	out := make([]App, 0, len(names))
 	for _, n := range names {
-		a := App{Name: n, Ports: []int{}, Links: []Link{}, Folders: []Folder{}, Autostart: m.autostart(n), Op: m.ops[n], Error: m.errs[n], Trouble: m.troubles[n].text, UpdateAvailable: m.updates[n]}
+		a := App{Name: n, Ports: []int{}, Links: []Link{}, Folders: []Folder{}, Autostart: m.autostart(n), Op: m.ops[n], Error: m.errs[n], Trouble: m.troubles[n].text, UpdateAvailable: m.updates[n], UpdateChecked: m.checked[n]}
 		if t := backupAt[n]; !t.IsZero() {
 			a.LastBackup = t.Format(time.RFC3339)
 		}

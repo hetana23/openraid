@@ -43,7 +43,10 @@ func (f *fakeEngine) Image(_ context.Context, ref string) (ImageInfo, error) {
 }
 
 func (f *fakeEngine) RemoteDigest(_ context.Context, ref string) (string, error) {
-	return f.remote[ref], nil
+	if d, ok := f.remote[ref]; ok {
+		return d, nil
+	}
+	return "", errors.New("registry does not answer")
 }
 
 func (f *fakeEngine) Tag(_ context.Context, id, repo, tag string) error {
@@ -373,11 +376,14 @@ func TestUsageAndUpdateCheck(t *testing.T) {
 	if l[0].MemBytes != 42<<20 || l[0].CPUPercent != 1.5 {
 		t.Errorf("usage: %+v", l[0])
 	}
+	if l[0].UpdateChecked {
+		t.Error("not checked yet, but shown as checked")
+	}
 	if err := e.m.CheckUpdates(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if l, _ = e.m.List(ctx); l[0].UpdateAvailable {
-		t.Error("same digest: no update")
+	if l, _ = e.m.List(ctx); l[0].UpdateAvailable || !l[0].UpdateChecked {
+		t.Error("same digest: checked, no update")
 	}
 	var told []string
 	e.m.Notify = func(title, msg string) { told = append(told, msg) }
@@ -390,6 +396,14 @@ func TestUsageAndUpdateCheck(t *testing.T) {
 	e.m.CheckUpdates(ctx)
 	if len(told) != 1 || !strings.Contains(told[0], l[0].Name) {
 		t.Errorf("told: %q", told)
+	}
+	// The registry does not answer: nothing is known, not "up to date".
+	delete(e.eng.remote, "traefik/whoami")
+	if err := e.m.CheckUpdates(ctx); err == nil {
+		t.Error("no error without an answer")
+	}
+	if l, _ = e.m.List(ctx); l[0].UpdateChecked {
+		t.Error("no answer, but shown as checked")
 	}
 }
 
@@ -423,7 +437,7 @@ func TestApplyUpdateRollsBack(t *testing.T) {
 	e.eng.tags = nil
 	e.m.updates = map[string]bool{"a": true}
 	e.m.ApplyUpdate(ctx, "a")
-	if l, _ = e.m.List(ctx); l[0].Error != "" || l[0].UpdateAvailable || len(e.eng.tags) != 0 {
+	if l, _ = e.m.List(ctx); l[0].Error != "" || l[0].UpdateAvailable || !l[0].UpdateChecked || len(e.eng.tags) != 0 {
 		t.Errorf("app %+v tags %v", l[0], e.eng.tags)
 	}
 }

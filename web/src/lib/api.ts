@@ -201,6 +201,7 @@ export interface App {
 	cpuPercent: number;
 	memBytes: number;
 	updateAvailable: boolean;
+	updateChecked?: boolean; // compared with the registry since the service started
 	// Real apps (Docker); absent in the mock inventory.
 	webPort?: number; // first published port: http://<this host>:<port>
 	ports?: number[];
