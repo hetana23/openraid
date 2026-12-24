@@ -219,6 +219,11 @@ func TestBootSpace(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(f.boot, "images/b/VERSION")); string(b) != "0.2.0\n" {
 		t.Errorf("slot B: %q", b)
 	}
+	// Staged with little room left: nothing more has to fit (real NAS, 2026-12-24).
+	f.m.Space = func(string) (int64, int64, error) { return 1000, 1 << 30, nil }
+	if st := f.m.Status(); !st.Staged || st.SpaceWarning != "" {
+		t.Errorf("staged: %+v", st)
+	}
 	f.m.Space = func(string) (int64, int64, error) { return 1 << 30, 1 << 30, nil }
 	if st := f.m.Status(); st.SpaceWarning != "" || st.BootTotal != 1<<30 {
 		t.Errorf("status: %+v", st)

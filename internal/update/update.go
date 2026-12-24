@@ -254,14 +254,12 @@ func (m *Manager) Status() Status {
 		run, _ := m.runningSlot()
 		// The next image is about as big as this one, with some growth.
 		need := dirSize(m.slotDir(run)) * 11 / 10
-		if st.Available != nil && !st.Staged {
+		if st.Available != nil {
 			need = st.Available.size()
 		}
-		room := free
-		if !st.Staged {
-			room += dirSize(m.slotDir(other(run)))
-		}
-		if need += 1 << 20; room < need {
+		room := free + dirSize(m.slotDir(other(run)))
+		// Staged: the update already has its place.
+		if need += 1 << 20; room < need && !st.Staged {
 			st.SpaceWarning = fmt.Sprintf("부팅 USB 에 업데이트를 넣을 자리가 모자랄 수 있습니다: 필요 %s, 쓸 수 있는 공간 %s (예비 슬롯 포함). 부팅 파티션이 더 큰 USB 로 바꾸세요", mib(need), mib(room))
 		}
 	}
