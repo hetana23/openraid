@@ -36,6 +36,10 @@ jobs:
           # mkosi runs bootctl: in systemd-boot-tools on newer Ubuntu, systemd-boot on 24.04
           sudo apt-get install -y systemd-boot-tools || sudo apt-get install -y systemd-boot
           command -v bootctl
+      # Before the image: after it, go on the build machine no longer found its
+      # own standard library (2026-12-24, v0.0.2-test).
+      - name: Build the signing tool
+        run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/frsign" ./cmd/frsign
       - name: Build and check the install image
         run: sudo -E env "PATH=$PATH" make release-img
       - name: Sign the update
@@ -44,6 +48,10 @@ jobs:
           BASE_URL: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}
         run: |
           test -n "$KEY" || { echo "secret RELEASE_SIGNING_KEY is missing"; exit 1; }
+          # What became of go (see above); never stops the release.
+          (df -h / /opt; ls -ld "$(go env GOROOT)"/src "$(go env GOROOT)"/src/fmt "$(go env GOCACHE)"; ls "$(go env GOROOT)/src" | wc -l
+           find "$(go env GOCACHE)" ! -user "$(id -un)" | wc -l; GOCACHE=$RUNNER_TEMP/gocache go list fmt) 2>&1 || true
+          export FRSIGN=$RUNNER_TEMP/frsign
           umask 077
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/release.key"
           sudo chown -R "$(id -u):$(id -g)" dist

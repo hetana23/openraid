@@ -6,6 +6,7 @@
 # BASE_URL (optional): the files' address, e.g. a GitHub release
 # (https://github.com/<owner>/<repo>/releases/download/<tag>); the index then
 # names them there instead of next to itself.
+# FRSIGN (optional): an frsign built before, instead of "go run".
 set -euo pipefail
 SLOT=$1
 OUT=$2
@@ -23,5 +24,9 @@ file_json() { # <name>
 cat > "$OUT/index.json" <<JSON
 {"releases":[{"version":"$VERSION","serial":$SERIAL,"date":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","notes":"$NOTES","security":false,"files":{$(file_json vmlinuz),$(file_json initrd.img),$(file_json rootfs.squashfs)}}]}
 JSON
-(cd "$ROOT" && "${GO:-$(command -v go || echo "$HOME/.local/go/bin/go")}" run ./cmd/frsign sign "$KEY" "$OUT/index.json")
+if [ -n "${FRSIGN:-}" ]; then
+	"$FRSIGN" sign "$KEY" "$OUT/index.json"
+else
+	(cd "$ROOT" && "${GO:-$(command -v go || echo "$HOME/.local/go/bin/go")}" run ./cmd/frsign sign "$KEY" "$OUT/index.json")
+fi
 echo "release $VERSION (serial $SERIAL) in $OUT"
