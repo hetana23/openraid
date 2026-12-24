@@ -297,7 +297,8 @@ func run() error {
 		}
 		appsMgr.SetReserved(reservedPorts(listenPort(cfg.Server.Listen), listenPort(cfg.Server.TLSListen)))
 		// Sync/scrub and app maintenance, rebuilt whenever a setting changes.
-		osCheck := osUpdateCheck(ctx, updater, notifier)
+		sched.Path = filepath.Join(b.SystemDir(), "schedule.json")
+		osCheck := osUpdateCheck(ctx, updater, notifier, sched)
 		reschedule = func() {
 			setSchedules(ctx, sched, jobManager, b, appsMgr, sharesMgr, scriptsMgr, replicaMgr, osCheck, notifier)
 		}
@@ -306,6 +307,7 @@ func run() error {
 		b.OnSettings = reschedule
 		appsMgr.OnSettings = reschedule
 		reschedule()
+		mainCtx := ctx
 		b.AfterStart = func(ctx context.Context) {
 			notifier.SetLogPath(filepath.Join(b.SystemDir(), "notifications.json"))
 			if err := sharesMgr.Apply(context.WithoutCancel(ctx)); err != nil {
@@ -319,6 +321,16 @@ func run() error {
 				time.Sleep(2 * time.Minute)
 				if err := sharesMgr.MeasureUsage(context.WithoutCancel(ctx)); err != nil {
 					slog.Warn("share usage", "err", err)
+				}
+			}()
+			go func() { // the daily tasks whose time passed while it was off
+				select {
+				case <-time.After(10 * time.Minute):
+				case <-mainCtx.Done():
+					return
+				}
+				if isMountPoint(b.PoolMount()) { // else after the next start
+					sched.CatchUp()
 				}
 			}()
 		}
@@ -489,6 +501,7 @@ func run() error {
 			return running
 		}
 		powerMgr.Notify = func(title, msg string) { notifier.Notify(notify.LevelWarning, title, msg) }
+		powerMgr.Recording = power.Recording
 		powerMgr.Shutdown = powerOff
 		go powerMgr.Watch(ctx)
 	}
@@ -720,22 +733,20 @@ func copySettings(cfgDir string) func() {
 // update check (digests only).
 // osUpdateCheck looks for a new OpenRAID version once a day and tells once
 // per version (nil without updates: development machines).
-func osUpdateCheck(ctx context.Context, u *update.Manager, n *notify.Manager) *schedule.Entry {
+func osUpdateCheck(ctx context.Context, u *update.Manager, n *notify.Manager, sched *schedule.Scheduler) *schedule.Entry {
 	if u == nil {
 		return nil
 	}
-	var told int64
-	return &schedule.Entry{Name: "os-update-check", Spec: "40 4 * * *", Run: func() {
+	return &schedule.Entry{Name: "os-update-check", Spec: "40 4 * * *", CatchUp: true, Run: func() {
 		if u.Status().Disabled != "" {
 			return
 		}
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		rel, err := u.Check(ctx)
-		if err != nil || rel == nil || rel.Serial == told {
+		if err != nil || rel == nil || !sched.Once("os-update", strconv.FormatInt(rel.Serial, 10)) {
 			return
 		}
-		told = rel.Serial
 		what := "새 버전"
 		if rel.Security {
 			what = "보안 업데이트"
@@ -743,9 +754,6 @@ func osUpdateCheck(ctx context.Context, u *update.Manager, n *notify.Manager) *s
 		n.Notify(notify.LevelWarning, "OpenRAID "+what+" "+rel.Version, "설정 › 업데이트에서 받아 두고 다시 시작하면 적용됩니다.")
 	}}
 }
-
-// toldWriters: the apps last named for making root's files in the shares.
-var toldWriters string
 
 func setSchedules(ctx context.Context, sched *schedule.Scheduler, jm *jobs.Manager, b *snapraid.Backend, am *apps.Manager, sh *shares.Manager, sm *scripts.Manager, rm *replica.Manager, osCheck *schedule.Entry, nt *notify.Manager) {
 	run := func(kind string, op func(context.Context, func(storage.Progress)) error) func() {
@@ -784,7 +792,7 @@ func setSchedules(ctx context.Context, sched *schedule.Scheduler, jm *jobs.Manag
 			}
 		}},
 		// Files deleted over SMB leave the recycle bins after their days.
-		{Name: "share-usage", Spec: "30 5 * * *", Run: func() {
+		{Name: "share-usage", Spec: "30 5 * * *", CatchUp: true, Run: func() {
 			if sh == nil {
 				return
 			}
@@ -799,13 +807,12 @@ func setSchedules(ctx context.Context, sched *schedule.Scheduler, jm *jobs.Manag
 				slog.Warn("share owners", "fixed", n, "err", err)
 			} else if n > 0 {
 				slog.Info("share owners fixed", "entries", n)
-				if by := strings.Join(am.RootWriters(), ", "); by != "" && by != toldWriters && nt != nil {
-					toldWriters = by // once per set of apps, not every day
+				if by := strings.Join(am.RootWriters(), ", "); by != "" && nt != nil && sched.Once("root-writers", by) { // once per set of apps, not every day
 					nt.Notify(notify.LevelWarning, "앱이 만든 파일의 권한을 고쳤습니다", fmt.Sprintf("공유 폴더에서 Windows 로 지울 수 없던 파일 %d개를 고쳤습니다. 만들었을 수 있는 앱: %s. 앱 편집에서 \"공유 계정으로 실행\"을 켜면 다시 생기지 않습니다.", n, by))
 				}
 			}
 		}},
-		{Name: "recycle-clean", Spec: "15 5 * * *", Run: func() {
+		{Name: "recycle-clean", Spec: "15 5 * * *", CatchUp: true, Run: func() {
 			if sh == nil {
 				return
 			}

@@ -20,6 +20,9 @@ type Entry struct {
 	Name string
 	Spec string // standard 5-field cron, or "off"
 	Run  func()
+	// CatchUp: run it after the start when its time passed while the NAS was
+	// off (state.go).
+	CatchUp bool
 }
 
 // Start schedules entries in local time until ctx ends. Invalid specs are
@@ -60,14 +63,20 @@ func mustNext(spec string) time.Time {
 // Scheduler runs a set of entries that can be replaced while running —
 // settings changes apply without restarting the daemon.
 type Scheduler struct {
+	Path string // where the last runs are kept (state.go); set before use
+
+	ctx     context.Context
+	one     sync.Mutex // one catch-up task at a time
 	mu      sync.Mutex
 	c       *cron.Cron
 	entries []Entry
+	st      state
+	loaded  bool
 }
 
 // NewScheduler stops its entries when ctx ends.
 func NewScheduler(ctx context.Context) *Scheduler {
-	s := &Scheduler{}
+	s := &Scheduler{ctx: ctx}
 	go func() {
 		<-ctx.Done()
 		s.mu.Lock()
@@ -91,7 +100,7 @@ func (s *Scheduler) Set(entries []Entry) error {
 		e := e
 		if _, err := c.AddFunc(e.Spec, func() {
 			slog.Info("scheduled task starting", "task", e.Name)
-			e.Run()
+			s.run(e)
 		}); err != nil {
 			return fmt.Errorf("schedule %s %q: %w", e.Name, e.Spec, err)
 		}

@@ -665,6 +665,7 @@ export interface PowerSchedule {
 	supported: boolean; // can switch itself on
 	now: string; // the NAS's own time, without a zone
 	missed?: string[];
+	waiting?: boolean; // the time has come, but a recording still runs
 	off: string; // 00:30, '' when never set
 	offDays: string; // '12345': 0 is Sunday, '' is every day
 	offPaused: boolean; // keeps its time, does nothing
@@ -808,7 +809,7 @@ export const api = {
 	setGithubLogin: (token: string) => post('/system/github-login', { token }, 'PUT'),
 	removeGithubLogin: () => post('/system/github-login', undefined, 'DELETE'),
 	powerSchedule: () => get<PowerSchedule>('/system/power-schedule'),
-	setPowerSchedule: (s: Omit<PowerSchedule, 'supported' | 'now' | 'missed'>) => post<PowerSchedule>('/system/power-schedule', s, 'PUT'),
+	setPowerSchedule: (s: Omit<PowerSchedule, 'supported' | 'now' | 'missed' | 'waiting'>) => post<PowerSchedule>('/system/power-schedule', s, 'PUT'),
 	ups: () => get<UPSStatus>('/system/ups'),
 	setUPS: (minutes: number) => post<UPSStatus>('/system/ups', { minutes }, 'PUT'),
 	domain: () => get<DomainStatus>('/system/domain'),

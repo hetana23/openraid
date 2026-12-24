@@ -95,11 +95,12 @@
 				<div class="head"><Moon size={18} /><Toggle label="끄기" bind:checked={off.active} disabled={!writable} /></div>
 				{#if off.active}
 					{@render when('끄는', off)}
-					<p class="muted">공유 폴더나 앱을 쓰는 중이어도 꺼집니다. 동기화 같은 작업은 끝난 뒤에 끕니다.</p>
+					<p class="muted">공유 폴더나 앱을 쓰는 중이어도 꺼집니다. 녹화·영상 변환과 동기화 같은 작업은 끝난 뒤에 끕니다.</p>
 				{/if}
 			</div>
 			<div class="part">
 				<p class="muted" role="status">{summary}</p>
+				{#if p.waiting}<p class="warn">끄는 시각이 지났지만 녹화나 영상 변환 중이라 기다리고 있습니다. 끝나면 끕니다.</p>{/if}
 				{#if off.active && !on.active}<p class="warn">저절로 켜지지 않습니다. 켜려면 전원 버튼을 눌러야 합니다.</p>{/if}
 				{#if noDay}<p class="warn">요일을 하나 이상 고르세요.</p>{/if}
 				{#if p.missed?.length && !changed}<p class="warn">꺼져 있으면 실행되지 않는 작업: {p.missed.join(', ')}</p>{/if}

@@ -98,6 +98,67 @@ func TestTick(t *testing.T) {
 	}
 }
 
+func TestRecording(t *testing.T) {
+	m, off := newEnv(t)
+	m.set = config.PowerSchedule{Off: "04:20", On: "09:00"}
+	rec, told := "streamlink", 0
+	m.Recording = func() string { return rec }
+	m.Notify = func(string, string) { told++ }
+	m.tick(at(4, 20))
+	if isOff(off) || !m.Status().Waiting {
+		t.Error("must wait for the recording")
+	}
+	rec = "" // a short break, then it goes on
+	m.tick(at(5, 0))
+	m.tick(at(5, 1))
+	rec = "ffmpeg"
+	m.tick(at(5, 2))
+	rec = ""
+	m.tick(at(5, 3))
+	m.tick(at(5, 4))
+	if isOff(off) {
+		t.Error("too soon after the recording")
+	}
+	m.tick(at(5, 5))
+	if !isOff(off) || m.Status().Waiting || told != 0 {
+		t.Error("off after the recording", told)
+	}
+	// It goes on until morning: stays on and says so, once.
+	rec = "streamlink"
+	m.tick(at(4, 20))
+	m.tick(at(8, 50))
+	rec = ""
+	for i := range 5 {
+		m.tick(at(8, 51+i))
+	}
+	if isOff(off) || told != 1 || m.Status().Waiting {
+		t.Error("stays on", told)
+	}
+}
+
+func TestRecorders(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"/usr/bin/python3 /usr/local/bin/streamlink -o x.ts url best": "streamlink",
+		"/usr/local/bin/python3.12 -u -m yt_dlp url":                  "yt_dlp",
+		"/usr/lib/jellyfin-ffmpeg/ffmpeg -i a":                        "ffmpeg",
+		"node /usr/bin/minyami -d url":                                "minyami",
+		"python -m app.main streamlink":                               "",
+		"/usr/bin/tini -- /entrypoint.sh python -m app.main":          "",
+		"grep ffmpeg": "",
+		"python":      "",
+		"python -m":   "",
+	} {
+		d := t.TempDir()
+		os.MkdirAll(filepath.Join(d, "7"), 0o755)
+		os.MkdirAll(filepath.Join(d, "2"), 0o755)
+		os.WriteFile(filepath.Join(d, "2", "cmdline"), nil, 0o644)
+		os.WriteFile(filepath.Join(d, "7", "cmdline"), []byte(strings.ReplaceAll(cmd, " ", "\x00")+"\x00"), 0o644)
+		if got := recording(d); got != want {
+			t.Errorf("%s: %q", cmd, got)
+		}
+	}
+}
+
 func TestBeforeShutdown(t *testing.T) {
 	m, _ := newEnv(t)
 	alarm := func() string { b, _ := os.ReadFile(filepath.Join(m.RTC, "wakealarm")); return string(b) }

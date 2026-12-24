@@ -25,6 +25,8 @@ type Status struct {
 	// Missed are scheduled tasks that fall into the time the NAS is off. When
 	// nothing turns it on again, that can be any of them.
 	Missed []string `json:"missed,omitempty"`
+	// Waiting: the switch-off time has come, but a recording still runs.
+	Waiting bool `json:"waiting,omitempty"`
 }
 
 // RefusedError is a request that cannot be done as asked.
@@ -39,6 +41,7 @@ type Manager struct {
 	RTC        string                                           // sysfs folder of the clock
 	Missed     func(within func(clock time.Time) bool) []string // tasks that would not run
 	Busy       func() bool                                      // a job runs: wait for it
+	Recording  func() string                                    // a program that records, "" for none
 	Notify     func(title, msg string)
 	Shutdown   func()
 
@@ -46,6 +49,8 @@ type Manager struct {
 	set     config.PowerSchedule
 	started time.Time
 	due     time.Time // switch-off time that has come
+	records string    // the recording it waits for
+	quiet   int       // ticks in a row without one
 }
 
 // New returns a manager for the saved settings.
@@ -121,9 +126,9 @@ func (m *Manager) supported() bool {
 // Status reports the schedule.
 func (m *Manager) Status() Status {
 	m.mu.Lock()
-	s := m.set
+	s, waiting := m.set, m.records != ""
 	m.mu.Unlock()
-	return Status{PowerSchedule: s, Supported: m.supported(), Now: time.Now().In(time.Local).Format("2006-01-02T15:04:05"), Missed: m.missed(s)}
+	return Status{Waiting: waiting, PowerSchedule: s, Supported: m.supported(), Now: time.Now().In(time.Local).Format("2006-01-02T15:04:05"), Missed: m.missed(s)}
 }
 
 // Save changes the schedule.
@@ -160,7 +165,8 @@ func (m *Manager) Save(s config.PowerSchedule) error {
 	}
 	m.mu.Lock()
 	was := m.set
-	m.set, m.due = s, time.Time{}
+	m.set = s
+	m.forget()
 	m.mu.Unlock()
 	if !s.TurnsOn() && was.TurnsOn() {
 		m.clear() // one may still be waiting
@@ -182,6 +188,12 @@ func (m *Manager) Watch(ctx context.Context) {
 	}
 }
 
+func (m *Manager) forget() { m.due, m.records, m.quiet = time.Time{}, "", 0 }
+
+// quietTicks (a minute) without a recording before switching off: recorders
+// start again after a break in the stream, or convert the file at the end.
+const quietTicks = 3
+
 func (m *Manager) tick(now time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -202,13 +214,28 @@ func (m *Manager) tick(now time.Time) {
 		late = !within(m.set)(now) || wake.Sub(now) < 15*time.Minute
 	}
 	if late {
-		m.due = time.Time{}
+		if m.records != "" {
+			m.Notify("예약 종료를 하지 않았습니다", "녹화나 영상 변환("+m.records+")이 끝나지 않아 NAS 를 켜 두었습니다.")
+		}
+		m.forget()
 		return
+	}
+	if m.Recording != nil {
+		if r := m.Recording(); r != "" {
+			if m.records == "" {
+				slog.Info("scheduled power off waits for a recording", "program", r)
+			}
+			m.records, m.quiet = r, 0
+			return
+		}
+		if m.quiet++; m.quiet < quietTicks {
+			return
+		}
 	}
 	if m.Busy != nil && m.Busy() {
 		return
 	}
-	m.due = time.Time{}
+	m.forget()
 	if m.set.TurnsOn() {
 		if err := m.alarm(wake.Sub(now)); err != nil {
 			slog.Error("scheduled power off", "err", err)
