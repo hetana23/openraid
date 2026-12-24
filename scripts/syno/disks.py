@@ -16,6 +16,7 @@ LAYOUTS = {
     'basic-ext4': ([1100], 'ext4', 'parts 3; mk raid1 1 2 ${1}3; put /dev/md2'),
     'basic-btrfs': ([1200], 'btrfs', 'parts 3; mk raid1 1 2 ${1}3; lvm1 vg1 /dev/md2; put /dev/vg1/volume_1'),
     'shr-1disk': ([1200], 'btrfs', 'parts 5; mk raid1 1 2 ${1}5; lvm0 vg1000 /dev/md2; put /dev/vg1000/lv'),
+    'shr-2disk': ([1200, 1500], 'btrfs', 'parts 5 1100; mk raid1 2 2 ${1}5 ${2}5; lvm0 vg1000 /dev/md2; put /dev/vg1000/lv; waitall'),
     'jbod': ([500, 350, 700], 'btrfs', 'parts 3; mk linear 3 2 ${1}3 ${2}3 ${3}3; put /dev/md2'),
     'jbod-lvm-ext4': ([700, 350, 500], 'ext4', 'parts 3; mk linear 3 2 ${1}3 ${2}3 ${3}3; lvm1 vg1 /dev/md2; put /dev/vg1/volume_1'),
     'raid0': ([700, 700], 'btrfs', 'parts 3; mk raid0 2 2 ${1}3 ${2}3; put /dev/md2'),
