@@ -33,14 +33,23 @@ function shared<T>(
 		}
 	};
 
+	const shown = () => {
+		if (!document.hidden) tick();
+	};
+
 	const use = () => {
 		$effect(() => {
 			if (refs++ === 0) {
 				tick();
 				timer = setInterval(tick, intervalMs);
+				// Browsers slow the timer down in a hidden tab: catch up when it shows.
+				document.addEventListener('visibilitychange', shown);
 			}
 			return () => {
-				if (--refs === 0) clearInterval(timer);
+				if (--refs === 0) {
+					clearInterval(timer);
+					document.removeEventListener('visibilitychange', shown);
+				}
 			};
 		});
 		return state;

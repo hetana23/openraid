@@ -42,17 +42,30 @@
 
 	let error = $state('');
 	let notice = $state('');
-	async function run(fn: () => Promise<unknown>, done = '') {
+	// Work that goes on after the request: when none of the apps is busy any
+	// more, the notice says it is done instead of "…하는 중".
+	let pending = $state<{ names: string[]; done: string } | null>(null);
+	async function run(fn: () => Promise<unknown>, done = '', after: typeof pending = null) {
 		error = notice = '';
+		pending = null;
 		try {
 			await fn();
 			notice = done;
 			await useApps.refresh();
+			pending = after;
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		}
 	}
-	const each = (l: App[], fn: (name: string) => Promise<unknown>, done: string) => run(() => Promise.all(l.map((a) => fn(a.name))), done);
+	$effect(() => {
+		if (!pending) return;
+		const mine = list.filter((a) => pending!.names.includes(a.name));
+		if (mine.some((a) => a.op)) return;
+		notice = mine.some((a) => a.error) ? '' : pending.done; // a failure is shown at the app
+		pending = null;
+	});
+	const each = (l: App[], fn: (name: string) => Promise<unknown>, doing: string, done: string) =>
+		run(() => Promise.all(l.map((a) => fn(a.name))), doing, { names: l.map((a) => a.name), done });
 
 	const isOn = (a: App) => a.state === 'running' || a.state === 'partial';
 	const stateLabel: Record<App['state'], string> = { running: '실행 중', paused: '일시 정지', stopped: '정지', partial: '일부만 실행 중', starting: '작업 중', error: '오류' };
@@ -102,7 +115,7 @@
 	async function restore() {
 		const r = restoring!;
 		restoring = null;
-		await run(() => api.restoreApp(r.name, r.at), `${r.name} 앱 폴더를 되돌리는 중입니다`);
+		await run(() => api.restoreApp(r.name, r.at), `${r.name} 앱 폴더를 되돌리는 중입니다`, { names: [r.name], done: `${r.name} 앱 폴더를 되돌렸습니다` });
 	}
 	const when = (at: string) => new Date(at).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
 	let deleting = $state('');
@@ -110,7 +123,7 @@
 	function remove() {
 		const name = deleting;
 		deleting = '';
-		run(() => api.deleteApp(name, removeData), `${name} 앱을 지우는 중입니다`);
+		run(() => api.deleteApp(name, removeData), `${name} 앱을 지우는 중입니다`, { names: [name], done: `${name} 앱을 지웠습니다` });
 	}
 </script>
 
@@ -192,7 +205,7 @@
 										{/if}
 										<hr />
 										<button type="button" role="menuitem" disabled={!can || !!a.op} onclick={() => goto(`/apps/new?edit=${a.name}`)}><Pencil /> 편집</button>
-										<button type="button" role="menuitem" disabled={!can || !!a.op || off} title="새 이미지가 있으면 받아서 앱을 다시 만듭니다. 설정과 데이터는 그대로입니다. 멈춰 둔 앱은 켜집니다" onclick={() => run(() => api.updateAppImages(a.name), `${a.name}: 새 이미지를 받는 중입니다. 새 것이 있으면 앱이 잠깐 다시 시작됩니다`)}><CloudDownload /> 새 이미지 받기</button>
+										<button type="button" role="menuitem" disabled={!can || !!a.op || off} title="새 이미지가 있으면 받아서 앱을 다시 만듭니다. 설정과 데이터는 그대로입니다. 멈춰 둔 앱은 켜집니다" onclick={() => run(() => api.updateAppImages(a.name), `${a.name}: 새 이미지를 받는 중입니다. 새 것이 있으면 앱이 잠깐 다시 시작됩니다`, { names: [a.name], done: `${a.name}: 최신 이미지로 실행 중입니다` })}><CloudDownload /> 새 이미지 받기</button>
 										<button type="button" role="menuitem" disabled={!can} title="새 버전을 찾으면 바로 적용합니다 (Docker 설정의 새 버전 확인 일정)" onclick={() => run(() => api.setAppAutoUpdate(a.name, !a.autoUpdate), a.autoUpdate ? `${a.name}: 자동 업데이트 끔` : `${a.name}: 자동 업데이트 켬`)}><Download /> 자동 업데이트 {a.autoUpdate ? '끄기' : '켜기'}</button>
 										<button type="button" role="menuitem" disabled={!can || !!a.op} onclick={() => openRestore(a.name)}><History /> 백업에서 되돌리기…</button>
 										<button type="button" role="menuitem" class="danger" disabled={!can || !!a.op} onclick={() => ((deleting = a.name), (removeData = false))}><Trash /> 지우기</button>
@@ -203,7 +216,7 @@
 						</td>
 						<td class="c-ver">
 							{#if a.updateAvailable}
-								<button type="button" class="update" disabled={!can || !!a.op} title="새 버전을 받습니다. 시작되지 않으면 이전 버전으로 되돌립니다" onclick={() => run(() => api.updateAppImages(a.name), `${a.name} 앱을 업데이트하는 중입니다`)}>업데이트 적용</button>
+								<button type="button" class="update" disabled={!can || !!a.op} title="새 버전을 받습니다. 시작되지 않으면 이전 버전으로 되돌립니다" onclick={() => run(() => api.updateAppImages(a.name), `${a.name} 앱을 업데이트하는 중입니다`, { names: [a.name], done: `${a.name} 앱을 업데이트했습니다` })}>업데이트 적용</button>
 							{:else if a.updateChecked}<span class="ok">최신</span>
 							{:else}<span class="muted" title="위의 업데이트 확인을 누르면 새 버전이 있는지 알아봅니다">확인 안 함</span>{/if}
 							<small class="muted">{a.image.replace(/^(lscr\.io|docker\.io)\//, '').replace(/:latest$/, '')}</small>
@@ -241,9 +254,9 @@
 	</div>
 	{#if real}
 		<div class="foot">
-			<Button disabled={!can || off || !stopped.length} onclick={() => each(stopped, api.startApp, '앱을 모두 시작하는 중입니다')}>모두 시작</Button>
-			<Button disabled={!can || !on.length} onclick={() => each(on, api.stopApp, '앱을 모두 정지하는 중입니다')}>모두 정지</Button>
-			<Button disabled={!can || !outdated.length} onclick={() => each(outdated, api.updateAppImages, '앱을 모두 업데이트하는 중입니다')}>모두 업데이트</Button>
+			<Button disabled={!can || off || !stopped.length} onclick={() => each(stopped, api.startApp, '앱을 모두 시작하는 중입니다', '앱을 모두 시작했습니다')}>모두 시작</Button>
+			<Button disabled={!can || !on.length} onclick={() => each(on, api.stopApp, '앱을 모두 정지하는 중입니다', '앱을 모두 정지했습니다')}>모두 정지</Button>
+			<Button disabled={!can || !outdated.length} onclick={() => each(outdated, api.updateAppImages, '앱을 모두 업데이트하는 중입니다', '앱을 모두 업데이트했습니다')}>모두 업데이트</Button>
 			<Button disabled={!can} title="앱을 잠깐 멈추고 앱 설정을 디스크로 복사합니다" onclick={() => run(api.backupApps, '백업을 시작했습니다. 진행 상황은 화면 아래에 나옵니다')}>지금 백업</Button>
 		</div>
 	{/if}
