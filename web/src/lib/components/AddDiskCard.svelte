@@ -8,7 +8,8 @@
 	import Button from '#lib/ui/Button.svelte';
 	import PlanDialog from '#lib/ui/PlanDialog.svelte';
 
-	let { disks, writable, protected: isProtected }: { disks: Disk[]; writable: boolean; protected: boolean } = $props();
+	// synology: a Synology disk used as it is, which parity cannot protect.
+	let { disks, writable, protected: isProtected, synology = false }: { disks: Disk[]; writable: boolean; protected: boolean; synology?: boolean } = $props();
 
 	const inUse = (d: Disk) => (d.partitions ?? []).some((p) => (p.mountpoints ?? []).length > 0);
 	let candidates = $derived(disks.filter((d) => d.role === 'unassigned' && !d.system && !inUse(d)));
@@ -44,7 +45,9 @@
 <PlanDialog bind:op={planOp} {params} onapplied={(_j: Job) => (applied = lastOp)} />
 
 <Card title="디스크 추가">
-	{#if !isProtected}
+	{#if synology}
+		<p class="caption muted intro">여기서 추가한 디스크는 공간만 늘리고 보호되지 않습니다. 지금 디스크를 보호하려면 위의 '미러'에서 붙이세요.</p>
+	{:else if !isProtected}
 		<p class="caption warn intro">이 어레이에는 패리티 디스크가 없습니다. 가장 큰 데이터 디스크 이상인 디스크를 패리티로 추가하면 보호가 시작됩니다.</p>
 	{/if}
 	{#if applied === 'add'}
@@ -67,7 +70,9 @@
 					{:else}
 						<Button disabled={!writable} title={!writable ? disabledTitle : undefined} onclick={() => add(d, 'data')}>데이터로 추가…</Button>
 					{/if}
-					<Button disabled={!writable} title={!writable ? disabledTitle : undefined} onclick={() => add(d, 'parity')}>패리티로 추가…</Button>
+					{#if !synology}
+						<Button disabled={!writable} title={!writable ? disabledTitle : undefined} onclick={() => add(d, 'parity')}>패리티로 추가…</Button>
+					{/if}
 				</td>
 			{/snippet}
 		</DataTable>

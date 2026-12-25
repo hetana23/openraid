@@ -48,7 +48,8 @@ export function health(
 		else danger.push('어레이 중지됨');
 	}
 	if (array.state === 'degraded') danger.push('어레이 성능 저하');
-	if (configured && !array.protected && array.state !== 'stopped') warn.push('패리티 보호 없음');
+	// A mirror reports its own problem.
+	if (configured && !array.protected && array.state !== 'stopped' && array.parityMode !== 'mirror') warn.push('패리티 보호 없음');
 
 	// Snapshot parity (SnapRAID) protects only what the last sync captured.
 	const snap = array.snapshot;

@@ -920,7 +920,7 @@ func blessSoon(ctx context.Context, u *update.Manager) {
 // jobLabel names job kinds in notifications.
 var jobLabel = map[string]string{
 	"sync": "패리티 동기화", "force-sync": "강제 패리티 동기화", "scrub": "패리티 검사", "stop": "어레이 정지",
-	"start": "어레이 시작", "import": "어레이 가져오기", "create": "어레이 만들기", "add-disk": "디스크 추가",
+	"start": "어레이 시작", "import": "어레이 가져오기", "create": "어레이 만들기", "add-disk": "디스크 추가", "shr-mirror": "미러 만들기",
 	"replace": "디스크 교체", "rebuild": "디스크 복구", "repair": "손상된 파일 되살리기", "parity-swap": "패리티 옮기기", "copy-in": "파일 가져오기", "net-copy-in": "네트워크로 가져오기",
 	"update": "OS 업데이트 준비",
 }

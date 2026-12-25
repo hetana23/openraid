@@ -35,7 +35,7 @@ func (b *Backend) Fingerprint(ctx context.Context) (string, error) {
 	for _, d := range found {
 		lines = append(lines, fmt.Sprintf("disk %s %s %d %s %v", d.ID, d.Device, d.SizeBytes, d.Serial, d.System))
 	}
-	for _, m := range b.members() {
+	for _, m := range append(b.members(), b.mirrors()...) {
 		lines = append(lines, fmt.Sprintf("member %s %s -> %s", m.Name, m.ID, b.resolve(m.ID)))
 	}
 	mounts, _ := b.mounts()
@@ -84,6 +84,8 @@ func (b *Backend) PlanOp(ctx context.Context, op string, params json.RawMessage)
 		p, err = b.planCopyIn(ctx, params)
 	case OpNetCopyIn:
 		p, err = b.planNetCopy(params)
+	case OpSHRMirror:
+		p, err = b.planMirror(ctx, params)
 	case OpCacheCreate:
 		p, err = b.planCacheCreate(ctx, params)
 	case OpCacheRemove:
@@ -136,7 +138,8 @@ func (b *Backend) planStart() (storage.Plan, error) {
 	}
 	var present, missing []string
 	for _, m := range b.members() {
-		if b.resolve(m.ID) == "" {
+		other, _ := mirrorOf(m)
+		if b.resolve(m.ID) == "" && (other.ID == "" || b.resolve(other.ID) == "") {
 			missing = append(missing, m.Name)
 		} else {
 			present = append(present, m.Name)
@@ -203,6 +206,8 @@ func (b *Backend) ApplyOp(ctx context.Context, p storage.Plan, report func(stora
 		return b.applyCopyIn(ctx, p, report)
 	case OpNetCopyIn:
 		return b.applyNetCopy(ctx, p, report)
+	case OpSHRMirror:
+		return b.applyMirror(ctx, p, report)
 	case OpCacheCreate:
 		return b.applyCacheCreate(ctx, p, report)
 	case OpCacheRemove:

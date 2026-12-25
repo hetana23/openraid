@@ -71,6 +71,7 @@
 	let parityBadge = $derived.by((): { status: 'ok' | 'warn' | 'danger'; label: string } => {
 		if (parityHealthy) return { status: 'ok', label: '정상' };
 		if (array.data?.parityMode === 'none') return { status: 'warn', label: '보호 안 됨' };
+		if (array.data?.parityMode === 'mirror' && array.data.state === 'started') return { status: 'warn', label: '미러 복사 중' };
 		if (array.data?.stoppedByUser) return { status: 'warn', label: '정지' };
 		if (snap && (snap.errors > 0 || array.data?.state === 'stopped')) return { status: 'danger', label: '오류' };
 		if (snap && !snap.lastSync) return { status: 'warn', label: '동기화 전' };
@@ -131,7 +132,7 @@
 	<Card title="어레이" storageKey="array">
 		{#snippet actions()}
 			{#if array.data && configured}
-				<span class="caption muted">패리티</span>
+				<span class="caption muted">{array.data.mirrors?.length ? '보호' : '패리티'}</span>
 				<StatusBadge status={parityBadge.status} label={parityBadge.label} />
 			{:else if array.data}
 				<StatusBadge status="unknown" label="구성 안 됨" />
@@ -176,7 +177,15 @@
 					<p class="caption problem" role="status">{p}</p>
 				{/each}
 			{/if}
-			{#if noParity}
+			{#if array.data.parityMode === 'mirror'}
+				{#each array.data.problems ?? [] as p (p)}
+					<p class="caption problem" role="status">{p}</p>
+				{:else}
+					<p class="caption muted">미러: 두 디스크에 같은 내용을 저장합니다</p>
+				{/each}
+			{:else if noParity && array.data.mirrors?.length}
+				<p class="caption warn-text">디스크가 고장 나면 파일을 잃습니다 — <a class="link" href="/storage">디스크 화면에서 미러 만들기</a></p>
+			{:else if noParity}
 				<p class="caption warn-text">패리티 디스크가 없어 보호되지 않습니다 — <a class="link" href="/storage">디스크 화면에서 패리티 디스크 추가하기</a></p>
 			{/if}
 			{#if configuredArray}
@@ -246,6 +255,8 @@
 					<td class="usage-cell">
 						{#if d.role === 'parity'}
 							<span class="muted">패리티</span>
+						{:else if d.role === 'mirror'}
+							<span class="muted">미러</span>
 						{:else if d.role === 'unassigned'}
 							<span class="muted">{d.system ? '시스템' : '미할당'}</span>
 						{:else}

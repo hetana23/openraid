@@ -30,11 +30,26 @@ func Open(ctx context.Context, run sysexec.Runner, d storage.Disk, slot string, 
 		return err
 	}
 	t := &trial{run: run, report: report}
+	return t.open(ctx, slot, full, func(quiet context.Context) (string, string, error) {
+		v, err := t.volume(ctx, quiet, part)
+		if err != nil {
+			return "", "", err
+		}
+		if v.members > 1 {
+			return "", "", errManyDisks
+		}
+		return t.table(ctx, part.Path, v)
+	})
+}
+
+// open maps the volume that find sees.
+func (t *trial) open(ctx context.Context, slot string, full bool, find func(quiet context.Context) (table, fsType string, err error)) (err error) {
 	quiet := context.WithoutCancel(ctx)
-	table, fsType, err := t.table(ctx, quiet, part)
+	table, fsType, err := find(quiet)
 	for i := len(t.undo) - 1; i >= 0; i-- { // the read-only view is not needed any more
 		t.undo[i]()
 	}
+	t.undo = nil
 	if err != nil {
 		return err
 	}
@@ -43,7 +58,7 @@ func Open(ctx context.Context, run sysexec.Runner, d storage.Disk, slot string, 
 	}
 	defer func() {
 		if err != nil {
-			_ = Close(quiet, run, slot)
+			_ = Close(quiet, t.run, slot)
 		}
 	}()
 	_, _ = t.cmd(ctx, "udevadm", "settle")
@@ -73,24 +88,27 @@ func Open(ctx context.Context, run sysexec.Runner, d storage.Disk, slot string, 
 	return f.Sync()
 }
 
-// Close removes the device again (after unmounting).
+// Close removes the device (and the mirror below it) again (after unmounting).
 func Close(ctx context.Context, run sysexec.Runner, slot string) error {
-	if _, err := os.Stat(Device(slot)); err != nil {
-		return nil
+	t := &trial{run: run}
+	if _, err := os.Stat(Device(slot)); err == nil {
+		if _, err := t.cmd(ctx, "dmsetup", "remove", "--retry", "openraid-"+slot); err != nil {
+			return err
+		}
 	}
-	_, err := (&trial{run: run}).cmd(ctx, "dmsetup", "remove", "--retry", "openraid-"+slot)
-	return err
+	if raidUp(slot) {
+		_, _ = t.cmd(ctx, "udevadm", "settle") // it looks at the device once more
+		_, err := t.cmd(ctx, "mdadm", "--stop", RAIDDevice(slot))
+		return err
+	}
+	return nil
 }
 
-// table is the device-mapper table of the volume, directly on the partition.
-func (t *trial) table(ctx, quiet context.Context, part storage.Partition) (table, fsType string, err error) {
-	v, err := t.volume(ctx, quiet, part)
-	if err != nil {
-		return "", "", err
-	}
+// table is the device-mapper table of the volume, directly on dev.
+func (t *trial) table(ctx context.Context, dev string, v synoVolume) (table, fsType string, err error) {
 	if v.dev == v.loop {
 		n, err := deviceSize(v.loop)
-		return fmt.Sprintf("0 %d linear %s %d", n/512, part.Path, v.start), v.fsType, err
+		return fmt.Sprintf("0 %d linear %s %d", n/512, dev, v.start), v.fsType, err
 	}
 	var st unix.Stat_t
 	if err := unix.Stat(v.loop, &st); err != nil {
@@ -100,7 +118,7 @@ func (t *trial) table(ctx, quiet context.Context, part storage.Partition) (table
 	if err != nil {
 		return "", "", err
 	}
-	table, err = rebase(out, fmt.Sprintf("%d:%d", unix.Major(st.Rdev), unix.Minor(st.Rdev)), part.Path, v.start)
+	table, err = rebase(out, fmt.Sprintf("%d:%d", unix.Major(st.Rdev), unix.Minor(st.Rdev)), dev, v.start)
 	return table, v.fsType, err
 }
 

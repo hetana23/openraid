@@ -115,7 +115,8 @@
 		const state = { started: '어레이 시작됨', stopped: '어레이 중지됨', degraded: '어레이 성능 저하', syncing: '어레이 동기화 중' }[array.data.state];
 		if (array.data.dataDisks === 0) return `어레이 미구성 · 디스크 ${disks.data?.length ?? 0}개 감지`;
 		if (array.data.stoppedByUser) return '어레이 정지됨 (수동) — 대시보드에서 다시 시작할 수 있습니다';
-		if (array.data.parityMode === 'none') return `${state} · 패리티 없음 — 보호되지 않음`;
+		if (array.data.parityMode === 'none') return `${state} · ${array.data.mirrors?.length ? '' : '패리티 없음 — '}보호되지 않음`;
+		if (array.data.parityMode === 'mirror') return `${state} · 미러 ${array.data.protected ? '정상' : '— 지금은 보호되지 않음'}`;
 		const snap = array.data.snapshot;
 		if (snap) {
 			const sync = snap.lastSync ? `마지막 동기화 ${ago(snap.lastSync)}` : '동기화 기록 없음';

@@ -5,6 +5,7 @@
 	import ReplaceDiskCard from '#lib/components/ReplaceDiskCard.svelte';
 	import CopyInCard from '#lib/components/CopyInCard.svelte';
 	import CacheCard from '#lib/components/CacheCard.svelte';
+	import MirrorCard from '#lib/components/MirrorCard.svelte';
 	import ShrTryCard from '#lib/components/ShrTryCard.svelte';
 	import { bytes, percent, roleLabel, wearLevel } from '#lib/format.ts';
 	import { diskWord, statusOf, tempStatus } from '#lib/status.ts';
@@ -29,7 +30,7 @@
 	let synology = $derived((disks.data ?? []).filter((d) => d.role === 'unassigned' && !d.system && d.contents?.includes('시놀로지')));
 	// The cache pool: offered once the array exists (snapraid backend).
 	let canCache = $derived(!!array.data && array.data.dataDisks > 0 && system.data?.backend === 'snapraid');
-	let needsReplace = $derived(system.data?.backend === 'snapraid' && (disks.data ?? []).some((d) => d.state === 'missing' && d.role !== 'unassigned'));
+	let needsReplace = $derived(system.data?.backend === 'snapraid' && (disks.data ?? []).some((d) => d.state === 'missing' && (d.role === 'data' || d.role === 'parity')));
 
 	const kind = (d: { transport: string; rotational: boolean }) =>
 		d.transport === 'nvme' ? 'NVMe' : d.transport === 'usb' ? 'USB' : d.rotational ? 'HDD' : 'SSD'; // USB bridges report "rotational" for sticks too
@@ -47,6 +48,9 @@
 {#if canImport && disks.data}
 	<div class="import"><ArraySetupCard disks={disks.data} writable={!!system.data?.writable} /></div>
 {/if}
+{#if (array.data?.mirrors ?? []).length > 0 && disks.data}
+	<div class="import"><MirrorCard mirrors={array.data?.mirrors ?? []} disks={disks.data} writable={!!system.data?.writable} /></div>
+{/if}
 {#if needsReplace && disks.data}
 	<div class="import"><ReplaceDiskCard disks={disks.data} writable={!!system.data?.writable} protected={(array.data?.parityDisks ?? 0) > 0} /></div>
 {/if}
@@ -54,7 +58,7 @@
 	<div class="import"><CopyInCard disks={disks.data} writable={!!system.data?.writable} /></div>
 {/if}
 {#if canAdd && disks.data}
-	<div class="import" id="add-disk"><AddDiskCard disks={disks.data} writable={!!system.data?.writable} protected={(array.data?.parityDisks ?? 0) > 0} /></div>
+	<div class="import" id="add-disk"><AddDiskCard synology={(array.data?.mirrors ?? []).length > 0} disks={disks.data} writable={!!system.data?.writable} protected={(array.data?.parityDisks ?? 0) > 0} /></div>
 {/if}
 
 {#if canCache && disks.data}
@@ -89,7 +93,7 @@
 			<td class="num temp {tempStatus(d.tempC)}">{d.tempC == null ? '—' : `${d.tempC}°C`}</td>
 			<td class="num">{bytes(d.sizeBytes)}</td>
 			<td class="usage-cell">
-				{#if d.role === 'parity' || d.role === 'unassigned'}
+				{#if d.role === 'parity' || d.role === 'mirror' || d.role === 'unassigned'}
 					<span class="muted">—</span>
 				{:else}
 					<div class="usage-inline"><UsageBar value={used} /><span class="num">{used}%</span></div>

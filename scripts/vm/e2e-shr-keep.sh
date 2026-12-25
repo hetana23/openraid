@@ -27,7 +27,7 @@ apijson /api/v1/storage/plans '{"op":"stop"}' > "$T/p"; P=$(json_get id < "$T/p"
 push_file "$T/host.yaml" /boot/config/openraid.yaml
 con 'systemctl restart openraidd; sleep 8; echo ok' >/dev/null; waitup
 scripts/vm/e2e-shr-try.sh | grep -E "ok:|FAIL"
-con "D=$DISK; for p in 1 2; do sha256sum \$D\$p; done | sha256sum > /boot/dsm; dd if=\${D}5 bs=1M count=1 status=none | sha256sum >> /boot/dsm" >/dev/null
+con "D=$DISK; echo \$D; (for p in 1 2; do sha256sum < \$D\$p; done; dd if=\${D}5 bs=1M count=1 status=none | sha256sum) | tee /boot/dsm" | grep -v '^###'
 echo "== keep it"
 ID=$(api /api/v1/disks | python3 -c "
 import sys,json
@@ -61,7 +61,8 @@ check "file written before" "$(last 'cat /mnt/user/docs/new')" hi
 echo "== stop"
 apijson /api/v1/storage/plans '{"op":"stop"}' > "$T/p"; P=$(json_get id < "$T/p"); apijson "/api/v1/storage/plans/$P/apply" '{}' >/dev/null; sleep 5; vm_wait_job
 check "nothing left open" "$(last 'dmsetup ls; losetup -a | grep -v squashfs')" "No devices found"
-check "DSM system, RAID and LVM data untouched" "$(last "D=$DISK; (for p in 1 2; do sha256sum \$D\$p; done | sha256sum; dd if=\${D}5 bs=1M count=1 status=none | sha256sum) | cmp - /boot/dsm && echo same || echo differs")" same
+# Contents only: the disk may have another name (sdf, sdg) after a restart.
+check "DSM system, RAID and LVM data untouched" "$(last "D=$DISK; echo \$D; (for p in 1 2; do sha256sum < \$D\$p; done; dd if=\${D}5 bs=1M count=1 status=none | sha256sum) | tee /dev/stderr | cmp - /boot/dsm && echo same || echo differs")" same
 echo "== cleanup"
 con "rm -f /boot/dsm; D=$DISK; wipefs -aq \${D}?* \$D; sgdisk -Z \$D >/dev/null; echo ok" >/dev/null
 push_file "$T/array.yaml" /boot/config/openraid.yaml

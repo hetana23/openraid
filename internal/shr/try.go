@@ -27,11 +27,8 @@ const (
 )
 
 var (
-	partNum     = regexp.MustCompile(`(\d+)$`)
-	dataOffset  = regexp.MustCompile(`(?m)^\s*Data Offset : (\d+) sectors`)
-	raidDevices = regexp.MustCompile(`(?m)^\s*Raid Devices : (\d+)`)
-	raidLevel   = regexp.MustCompile(`(?m)^\s*Raid Level : (\S+)`)
-	vgName      = regexp.MustCompile(`^[A-Za-z0-9+_.-]+$`)
+	partNum = regexp.MustCompile(`(\d+)$`)
+	vgName  = regexp.MustCompile(`^[A-Za-z0-9+_.-]+$`)
 )
 
 // DataPartition returns the partition with the files of a Synology disk
@@ -180,27 +177,34 @@ type synoVolume struct {
 	dev, fsType string
 	loop        string // the RAID's data, below dev
 	start       int64  // where that begins on the partition, in sectors
+	members     int    // disks in the mirror
 }
 
 // volume skips the RAID layer: on a mirror (a one-disk SHR is one) the data
 // starts at a fixed offset. A read-only loop device cannot write at all.
 func (t *trial) volume(ctx, quiet context.Context, part storage.Partition) (synoVolume, error) {
-	ex, err := t.cmd(ctx, "mdadm", "--examine", part.Path)
+	m, err := t.member(ctx, part.Path)
 	if err != nil {
-		return synoVolume{}, fmt.Errorf("RAID 정보를 읽지 못했습니다: %w", err)
-	}
-	lv, off, n := raidLevel.FindStringSubmatch(ex), dataOffset.FindStringSubmatch(ex), raidDevices.FindStringSubmatch(ex)
-	if lv == nil || n == nil || n[1] != "1" {
-		return synoVolume{}, errors.New("디스크 여러 개를 묶은 볼륨입니다. 이 디스크를 그대로 둔 채 파일 가져오기로 복사하세요")
-	}
-	v := synoVolume{} // old RAID format (0.90): data first
-	if off != nil {
-		v.start, _ = strconv.ParseInt(off[1], 10, 64)
-	}
-	if v.loop, err = t.loop(ctx, quiet, "-r", "-o", strconv.FormatInt(v.start*512, 10), part.Path); err != nil {
 		return synoVolume{}, err
 	}
-	t.say("%s 을 읽기 전용으로 연결했습니다", part.Name)
+	if m.level != "raid1" || m.devices < 1 || m.devices > 2 || m.copying {
+		return synoVolume{}, errManyDisks
+	}
+	if m.devices == 2 {
+		t.say("디스크 2개를 묶은 볼륨입니다. 두 디스크의 내용이 같으므로 %s 로 시험합니다", part.Name)
+	}
+	v, err := t.volumeAt(ctx, quiet, part.Path, part.Name, m.start)
+	v.members = m.devices
+	return v, err
+}
+
+// volumeAt finds the volume whose data begins at start on dev.
+func (t *trial) volumeAt(ctx, quiet context.Context, dev, name string, start int64) (v synoVolume, err error) {
+	v.start = start
+	if v.loop, err = t.loop(ctx, quiet, "-r", "-o", strconv.FormatInt(start*512, 10), dev); err != nil {
+		return synoVolume{}, err
+	}
+	t.say("%s 을 읽기 전용으로 연결했습니다", name)
 	v.dev = v.loop
 	v.fsType, _ = t.cmd(ctx, "blkid", "-p", "-o", "value", "-s", "TYPE", v.loop)
 	if v.fsType == "LVM2_member" {

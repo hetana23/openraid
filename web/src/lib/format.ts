@@ -40,6 +40,7 @@ export const jobKindLabel: Record<string, string> = {
 	'net-copy-in': '네트워크로 가져오기',
 	'shr-try': '시놀로지 디스크 시험',
 	'keep-shr': '시놀로지 디스크 이어 쓰기',
+	'shr-mirror': '미러 만들기',
 	update: 'OS 업데이트 준비',
 	'app-backup': '앱 데이터 백업',
 	'app-move': '앱 폴더를 SSD 로 옮기기'
@@ -77,6 +78,7 @@ export function ago(iso: string, now = Date.now()): string {
 export const roleLabel: Record<string, string> = {
 	parity: '패리티',
 	data: '데이터',
+	mirror: '미러',
 	cache: 'SSD 풀',
 	unassigned: '미할당'
 };

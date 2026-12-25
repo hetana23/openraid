@@ -91,7 +91,7 @@ func (b *Backend) SetFolderOwner(chown func(path string) error) { b.chownShare =
 
 // inUse lists every disk OpenRAID owns: array members and cache devices.
 func (b *Backend) inUse() []Disk {
-	out := b.members()
+	out := append(b.members(), b.mirrors()...)
 	if b.layout.Cache != nil {
 		out = append(out, b.layout.Cache.Disks...)
 	}

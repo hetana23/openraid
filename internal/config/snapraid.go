@@ -74,6 +74,8 @@ type DataSlot struct {
 // SHRSlot describes a Synology disk.
 type SHRSlot struct {
 	Owner int `yaml:"owner,omitempty"` // DSM user the files belong to (0: leave owners alone)
+	// Mirror is the by-id name of the second disk of a two-disk SHR.
+	Mirror string `yaml:"mirror,omitempty"`
 }
 
 // PoolConfig configures the mergerfs pool.
@@ -181,8 +183,11 @@ func (s SnapRAIDConfig) Validate() error {
 		seenSlot[d.Slot] = true
 		checkID(d.ID, d.Slot)
 		if d.SHR != nil {
+			if d.SHR.Mirror != "" {
+				checkID(d.SHR.Mirror, d.Slot+" mirror")
+			}
 			if len(s.Parity) > 0 {
-				add("%s 은 시놀로지 디스크라 아직 패리티로 보호할 수 없습니다", d.Slot)
+				add("%s 은 시놀로지 디스크라 패리티로 보호할 수 없습니다. 디스크 화면의 '미러'로 새 디스크를 붙이면 보호됩니다", d.Slot)
 			}
 			if o := d.SHR.Owner; o != 0 && (o < 1000 || o >= 65534) {
 				add("%s: shr.owner %d is not a DSM user", d.Slot, o)
@@ -194,6 +199,9 @@ func (s SnapRAIDConfig) Validate() error {
 		ids := slices.Clone(s.Parity)
 		for _, d := range s.Data {
 			ids = append(ids, d.ID)
+			if d.SHR != nil && d.SHR.Mirror != "" {
+				ids = append(ids, d.SHR.Mirror)
+			}
 		}
 		if err := s.Cache.Validate(ids); err != nil {
 			errs = append(errs, err)

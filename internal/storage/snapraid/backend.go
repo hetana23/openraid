@@ -42,23 +42,27 @@ type Backend struct {
 	raw    config.SnapRAIDConfig // as written in openraid.yaml (saved back without filled-in defaults)
 
 	// Replaceable for tests.
-	lister    Lister
-	run       sysexec.Runner
-	lineRun   sysexec.LineRunner
-	jbod      func(ctx context.Context, run sysexec.Runner, name string, members []string) (string, func(), error)
-	readable  func(ctx context.Context, run sysexec.Runner, dev, fsType, dir, name string, report func(storage.Progress)) (string, func(), error)
-	byIDDir   string
-	confPath  string
-	unitDir   string
-	mounts    func() (map[string]mountInfo, error)
-	statfs    func(path string) (size, used uint64, err error)
-	inodes    func(path string) (total, free uint64, err error)
-	now       func() time.Time
-	discTTL   time.Duration
-	statusTTL time.Duration
-	root      string             // prefix for content-file paths (tests relocate /mnt)
-	layoutOpt *arrayconf.Options // nil: layout changes (add disk) disabled
-	prep      diskprep.Preparer
+	lister      Lister
+	run         sysexec.Runner
+	lineRun     sysexec.LineRunner
+	jbod        func(ctx context.Context, run sysexec.Runner, name string, members []string) (string, func(), error)
+	openMirror  func(ctx context.Context, run sysexec.Runner, disks []storage.Disk, slot string, full bool, report func(storage.Progress)) error
+	join        func(ctx context.Context, run sysexec.Runner, slot string, source, target storage.Disk, report func(storage.Progress)) (bool, error)
+	mirrorState func(slot string) (storage.MirrorStatus, []string)
+	neededBytes func(d storage.Disk) uint64
+	readable    func(ctx context.Context, run sysexec.Runner, dev, fsType, dir, name string, report func(storage.Progress)) (string, func(), error)
+	byIDDir     string
+	confPath    string
+	unitDir     string
+	mounts      func() (map[string]mountInfo, error)
+	statfs      func(path string) (size, used uint64, err error)
+	inodes      func(path string) (total, free uint64, err error)
+	now         func() time.Time
+	discTTL     time.Duration
+	statusTTL   time.Duration
+	root        string             // prefix for content-file paths (tests relocate /mnt)
+	layoutOpt   *arrayconf.Options // nil: layout changes (add disk) disabled
+	prep        diskprep.Preparer
 	// chownShare gives a new shared folder to nobody:users (nil in tests).
 	chownShare func(path string) error
 	cacheErr   error // why the cache pool is not mounted
@@ -93,25 +97,29 @@ type mountInfo struct {
 // New returns a backend for a validated config.
 func New(s config.SnapRAIDConfig) *Backend {
 	return &Backend{
-		layout:    NewLayout(s),
-		cfg:       s.WithDefaults(),
-		raw:       s,
-		lister:    discovery.New(),
-		run:       sysexec.Run,
-		lineRun:   sysexec.Stream,
-		jbod:      shr.JBOD,
-		readable:  shr.Readable,
-		byIDDir:   "/dev/disk/by-id",
-		confPath:  ConfPath,
-		unitDir:   UnitDir,
-		mounts:    readMountinfo,
-		statfs:    statfs,
-		inodes:    inodes,
-		now:       time.Now,
-		discTTL:   30 * time.Second,
-		statusTTL: 24 * time.Hour,
-		rebuild:   slices.Clone(s.Rebuild),
-		setxattr:  func(p, n, v string) error { return unix.Setxattr(p, n, []byte(v), 0) },
+		layout:      NewLayout(s),
+		cfg:         s.WithDefaults(),
+		raw:         s,
+		lister:      discovery.New(),
+		run:         sysexec.Run,
+		lineRun:     sysexec.Stream,
+		jbod:        shr.JBOD,
+		readable:    shr.Readable,
+		openMirror:  shr.OpenMirror,
+		join:        shr.Join,
+		mirrorState: shr.MirrorState,
+		neededBytes: shr.NeededBytes,
+		byIDDir:     "/dev/disk/by-id",
+		confPath:    ConfPath,
+		unitDir:     UnitDir,
+		mounts:      readMountinfo,
+		statfs:      statfs,
+		inodes:      inodes,
+		now:         time.Now,
+		discTTL:     30 * time.Second,
+		statusTTL:   24 * time.Hour,
+		rebuild:     slices.Clone(s.Rebuild),
+		setxattr:    func(p, n, v string) error { return unix.Setxattr(p, n, []byte(v), 0) },
 	}
 }
 
@@ -173,16 +181,23 @@ func (b *Backend) start(ctx context.Context) error {
 	var present []Disk
 	for _, d := range b.members() {
 		dev := b.resolve(d.ID)
+		if d.SHR != nil {
+			ok, err := b.openSHR(ctx, d, byDev)
+			if err != nil {
+				return fmt.Errorf("%s (%s): %w", d.Name, d.ID, err)
+			}
+			if ok {
+				present = append(present, d)
+			} else {
+				slog.Warn("array disk missing", "slot", d.Name, "id", d.ID)
+			}
+			continue
+		}
 		switch {
 		case dev == "":
 			slog.Warn("array disk missing", "slot", d.Name, "id", d.ID)
 		case system[dev]:
 			return fmt.Errorf("refusing to start: %s (%s) is the boot/system disk", d.Name, d.ID)
-		case d.SHR != nil:
-			if err := shr.Open(ctx, b.run, byDev[dev], d.Name, false, func(storage.Progress) {}); err != nil {
-				return fmt.Errorf("%s (%s): %w", d.Name, d.ID, err)
-			}
-			present = append(present, d)
 		case b.resolve(d.ID+"-part1") == "":
 			return fmt.Errorf("refusing to start: %s (%s) has no partition 1 — is it formatted?", d.Name, d.ID)
 		default:
@@ -592,10 +607,22 @@ func (b *Backend) Disks(ctx context.Context) ([]storage.Disk, error) {
 
 	var out []storage.Disk
 	used := map[string]bool{}
-	for _, m := range b.members() {
+	members := b.members()
+	for i, m := range members {
+		// The disk that is there stands for the slot, the other is its mirror.
+		if o, ok := mirrorOf(m); ok {
+			if b.resolve(m.ID) == "" && b.resolve(o.ID) != "" {
+				members[i].ID, o.ID = o.ID, m.ID
+			}
+			members = append(members, o)
+		}
+	}
+	for _, m := range members {
 		role := storage.RoleData
 		if strings.HasPrefix(m.Name, "parity") {
 			role = storage.RoleParity
+		} else if strings.HasSuffix(m.Name, "-mirror") {
+			role = storage.RoleMirror
 		}
 		dev := b.resolve(m.ID)
 		d, ok := byDev[dev]
@@ -654,11 +681,15 @@ func (b *Backend) Array(ctx context.Context) (storage.ArrayStatus, error) {
 
 	var problems []string
 	missing, unmountedData := 0, 0
+	mirrors := b.mirrorStatus(ctx, disks)
 	for _, d := range disks {
 		// A missing cache SSD is the cache's problem (cacheErr below), not
 		// the array's: the array stays "started".
 		if d.State == storage.DiskMissing && d.Role != storage.RoleCache {
 			missing++
+			if d.Role == storage.RoleMirror {
+				continue // mirrorProblems
+			}
 			problems = append(problems, b.missingProblem(d))
 		}
 	}
@@ -679,6 +710,11 @@ func (b *Backend) Array(ctx context.Context) (storage.ArrayStatus, error) {
 	b.mu.Unlock()
 	if cacheErr != nil {
 		problems = append(problems, cacheErr.Error())
+	}
+	for _, m := range mirrors {
+		if m.State == storage.MirrorDegraded && m.Rejoin != "" {
+			missing++
+		}
 	}
 	rebuild := b.RebuildPending()
 	for _, r := range rebuild {
@@ -703,14 +739,24 @@ func (b *Backend) Array(ctx context.Context) (storage.ArrayStatus, error) {
 
 	if !b.Protected() {
 		s := storage.Summarize(disks, state, storage.ParityNone)
+		s.Mirrors = mirrors
+		s.StoppedByUser = stopped && state == storage.ArrayStopped
+		s.Cache = b.cacheStatus(mounts)
+		all, healthy := b.allMirrored(mirrors)
+		if state != storage.ArrayStopped {
+			problems = append(problems, mirrorProblems(mirrors)...)
+		}
+		if all {
+			s.ParityMode, s.Protected = storage.ParityMirror, healthy && state == storage.ArrayStarted
+			s.Problems = problems
+			return s, nil
+		}
 		msg := "패리티 디스크가 없어 데이터가 보호되지 않습니다 — 디스크가 고장 나면 그 디스크의 파일을 잃습니다. 패리티 디스크를 추가하세요"
 		if slices.ContainsFunc(b.layout.Data, func(d Disk) bool { return d.SHR != nil }) {
-			msg = "시놀로지 디스크는 패리티로 보호할 수 없습니다 — 디스크가 고장 나면 파일을 잃습니다. 중요한 파일은 다른 곳에도 복사해 두세요"
+			msg = "보호되지 않는 디스크가 있습니다 — 고장 나면 그 디스크의 파일을 잃습니다. 시놀로지 디스크는 디스크 화면의 '미러'에서 새 디스크를 붙이면 보호됩니다"
 		}
 		problems = append(problems, msg)
 		s.Problems = problems
-		s.StoppedByUser = stopped && state == storage.ArrayStopped
-		s.Cache = b.cacheStatus(mounts)
 		return s, nil
 	}
 	s := storage.Summarize(disks, state, storage.ParitySnapshot)

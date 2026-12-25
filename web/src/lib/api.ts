@@ -1,10 +1,10 @@
 // Typed client for the openraidd REST API. Types mirror internal/storage and
 // internal/api in the Go code; keep them in sync when the API changes.
 
-export type DiskRole = 'parity' | 'data' | 'cache' | 'unassigned';
+export type DiskRole = 'parity' | 'data' | 'mirror' | 'cache' | 'unassigned';
 export type DiskState = 'active' | 'standby' | 'missing' | 'failed';
 export type ArrayState = 'stopped' | 'started' | 'degraded' | 'syncing';
-export type ParityMode = 'realtime' | 'snapshot' | 'none';
+export type ParityMode = 'realtime' | 'snapshot' | 'mirror' | 'none';
 
 export interface Disk {
 	id: string;
@@ -66,6 +66,17 @@ export interface ArrayStatus {
 	problems: string[] | null;
 	rebuildPending?: string[]; // replaced slots still to be rebuilt from parity
 	cache?: CacheStatus | null; // SSD cache pool, when one is set up
+	mirrors?: MirrorStatus[]; // Synology disks used as they are, one per slot
+}
+
+// MirrorStatus: a Synology disk and its second disk (storage.MirrorStatus in Go).
+export interface MirrorStatus {
+	slot: string;
+	state: 'none' | 'ok' | 'checking' | 'copying' | 'degraded' | 'stopped';
+	percent: number;
+	secondsLeft: number; // 0 unknown
+	rejoin?: string; // id of a connected disk that was left out
+	sizeBytes: number; // a new second disk must be at least this big
 }
 
 export interface SnapshotInfo {

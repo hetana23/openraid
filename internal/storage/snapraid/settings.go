@@ -160,7 +160,7 @@ func (b *Backend) applySpindown(ctx context.Context, found []storage.Disk) {
 	for _, d := range found {
 		byDev[d.Device] = d
 	}
-	for _, m := range b.members() {
+	for _, m := range append(b.members(), b.mirrors()...) {
 		dev := b.resolve(m.ID)
 		d, ok := byDev[dev]
 		if !ok || !d.Rotational || dev == "" {

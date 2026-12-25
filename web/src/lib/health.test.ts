@@ -82,4 +82,12 @@ describe('health', () => {
 		expect(h.links[h.issues.indexOf('share x: folder missing')]).toBe('/system#logs');
 		expect(h.links[h.issues.indexOf('패리티 보호 없음')]).toBe('/storage');
 	});
+
+	it('a mirror says itself what is wrong, never "no parity"', () => {
+		const mirror = { parityMode: 'mirror' as const, parityDisks: 0, snapshot: null };
+		expect(health(array(mirror), [disk()]).status).toBe('ok');
+		const h = health(array({ ...mirror, protected: false, problems: ['disk1 미러를 만드는 중입니다'] }), [disk()]);
+		expect(h.status).toBe('warn');
+		expect(h.issues).toEqual(['disk1 미러를 만드는 중입니다']);
+	});
 });
