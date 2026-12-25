@@ -219,6 +219,8 @@ export interface App {
 	services?: number;
 	running?: number;
 	op?: 'install' | 'update' | 'start' | 'stop' | 'restart' | 'remove' | 'backup';
+	// Its part in the current or last run of updates.
+	update?: { state: 'running' | 'done' | 'failed'; stage?: 'pull' | 'start' | 'check' | 'undo'; percent: number; bytes?: number };
 	error?: string;
 	trouble?: string; // it fails by itself (crashes, unhealthy)
 	lastBackup?: string; // RFC 3339

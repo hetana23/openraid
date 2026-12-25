@@ -89,6 +89,8 @@ type App struct {
 	// remove) and Error the last one's failure.
 	Op    string `json:"op,omitempty"`
 	Error string `json:"error,omitempty"`
+	// Update: its part in the current or last run of updates (progress.go).
+	Update *UpdateProgress `json:"update,omitempty"`
 	// LastBackup of the appdata (RFC 3339), "" if never.
 	LastBackup string `json:"lastBackup,omitempty"`
 
@@ -151,6 +153,7 @@ type Manager struct {
 	Reserved map[int]string
 
 	Run    sysexec.Runner
+	Stream sysexec.LineRunner // Run, with each line as it comes (pulls)
 	Engine Engine
 	Chown  func(path string) error // nobody:users for appdata folders
 	// FixOwners gives what root owns at a path to nobody:users.
@@ -183,10 +186,11 @@ type Manager struct {
 	checked   map[string]bool // apps whose images were all compared, or pulled
 
 	mu       sync.Mutex
-	ops      map[string]string  // app -> operation in progress
-	errs     map[string]string  // app -> last failure
-	problem  string             // why the engine is not running though apps exist
-	troubles map[string]trouble // app -> failing by itself (trouble.go)
+	ops      map[string]string         // app -> operation in progress
+	errs     map[string]string         // app -> last failure
+	run      map[string]UpdateProgress // the apps of the current or last run of updates
+	problem  string                    // why the engine is not running though apps exist
+	troubles map[string]trouble        // app -> failing by itself (trouble.go)
 }
 
 // New returns a manager with the system defaults.
@@ -197,6 +201,7 @@ func New(dir string, writable bool, locate func() (Paths, error), engine Engine)
 		TZ:       func() string { return "UTC" },
 		Reserved: map[int]string{22: "SSH", 80: "관리 화면", 443: "관리 화면", 445: "SMB"},
 		Run:      sysexec.Run,
+		Stream:   sysexec.Stream,
 		Async:    func(f func()) { go f() },
 		now:      time.Now,
 	}
@@ -373,6 +378,11 @@ func (m *Manager) systemctl(ctx context.Context, args ...string) error {
 
 // compose runs docker-compose for one app.
 func (m *Manager) compose(ctx context.Context, p Paths, name string, args ...string) error {
+	return m.composeLines(ctx, p, name, nil, args...)
+}
+
+// composeLines is compose with each line of its output as it comes.
+func (m *Manager) composeLines(ctx context.Context, p Paths, name string, onLine func(string), args ...string) error {
 	dir := m.appDir(name)
 	gen := filepath.Join(m.EnvDir, name+".env")
 	appData := filepath.Join(p.AppData, name)
@@ -387,7 +397,14 @@ func (m *Manager) compose(ctx context.Context, p Paths, name string, args ...str
 	if _, err := os.Stat(filepath.Join(dir, ".env")); err == nil {
 		a = append(a, "--env-file", filepath.Join(dir, ".env")) // the user's values win
 	}
-	res, err := m.Run(ctx, Compose, append(a, args...)...)
+	a = append(a, args...)
+	var res sysexec.Result
+	var err error
+	if onLine != nil {
+		res, err = m.Stream(ctx, onLine, Compose, a...)
+	} else {
+		res, err = m.Run(ctx, Compose, a...)
+	}
 	if err == nil && res.ExitCode != 0 {
 		err = errors.New(lastLines(string(res.Output), 6))
 	}
@@ -547,11 +564,17 @@ func (m *Manager) begin(name, op string) bool {
 		return false
 	}
 	m.ops[name] = op
+	if op == "update" {
+		m.updateBegins(name)
+	}
 	return true
 }
 
 func (m *Manager) end(name string, err error) {
 	m.mu.Lock()
+	if m.ops[name] == "update" {
+		m.updateEnds(name, err)
+	}
 	delete(m.ops, name)
 	m.mu.Unlock()
 	m.setErr(name, err)
@@ -602,6 +625,9 @@ func (m *Manager) List(ctx context.Context) ([]App, error) {
 	out := make([]App, 0, len(names))
 	for _, n := range names {
 		a := App{Name: n, Ports: []int{}, Links: []Link{}, Folders: []Folder{}, Autostart: m.autostart(n), Op: m.ops[n], Error: m.errs[n], Trouble: m.troubles[n].text, UpdateAvailable: m.updates[n], UpdateChecked: m.checked[n]}
+		if u, ok := m.run[n]; ok {
+			a.Update = &u
+		}
 		if t := backupAt[n]; !t.IsZero() {
 			a.LastBackup = t.Format(time.RFC3339)
 		}

@@ -197,11 +197,13 @@ func (m *Manager) ApplyUpdate(ctx context.Context, name string) error {
 				old[ref] = img.ID
 			}
 		}
-		if err := m.compose(ctx, p, name, "pull"); err != nil {
+		if err := m.composeLines(ctx, p, name, m.pulling(name), "pull"); err != nil {
 			return fmt.Errorf("새 이미지를 받지 못했습니다 (앱은 그대로): %w", err)
 		}
+		m.stage(name, "start")
 		err = m.compose(ctx, p, name, "up", "-d", "--remove-orphans")
 		if err == nil {
+			m.stage(name, "check")
 			err = m.waitRunning(ctx, name)
 		}
 		if err == nil {
@@ -215,6 +217,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, name string) error {
 			m.rejoin(ctx, p, name)
 			return nil
 		}
+		m.stage(name, "undo")
 		for ref, id := range old {
 			repo, tag, _ := splitRef(ref)
 			if terr := m.Engine.Tag(ctx, id, repo, tag); terr != nil {

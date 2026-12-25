@@ -99,6 +99,9 @@ func newEnv(t *testing.T) *env {
 		}
 		return sysexec.Result{}, nil
 	}
+	m.Stream = func(ctx context.Context, _ func(string), name string, args ...string) (sysexec.Result, error) {
+		return m.Run(ctx, name, args...)
+	}
 	e.m = m
 	return e
 }

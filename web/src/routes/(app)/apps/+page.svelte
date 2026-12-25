@@ -8,6 +8,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import Switch from '#lib/ui/Switch.svelte';
+	import UsageBar from '#lib/ui/UsageBar.svelte';
 	import AppIcon from '#lib/components/docker/AppIcon.svelte';
 	import AppTerminal from '#lib/components/docker/AppTerminal.svelte';
 	import DockerNav from '#lib/components/docker/DockerNav.svelte';
@@ -61,7 +62,9 @@
 		if (!pending) return;
 		const mine = list.filter((a) => pending!.names.includes(a.name));
 		if (mine.some((a) => a.op)) return;
-		notice = mine.some((a) => a.error) ? '' : pending.done; // a failure is shown at the app
+		const failed = mine.filter((a) => a.error).map((a) => a.name);
+		notice = failed.length ? '' : pending.done;
+		if (failed.length && mine.length > 1) error = `${mine.length}개 중 ${failed.length}개는 하지 못했습니다: ${failed.join(', ')}. 이유는 그 앱 아래에 있습니다`; // one app: shown there
 		pending = null;
 	});
 	const each = (l: App[], fn: (name: string) => Promise<unknown>, doing: string, done: string) =>
@@ -72,6 +75,18 @@
 	const opLabel: Record<string, string> = {
 		restore: '되돌리는 중', install: '설치 중', update: '업데이트 중', start: '시작 중', stop: '정지 중', pause: '일시 정지 중', unpause: '계속하는 중', restart: '다시 시작 중', remove: '지우는 중', backup: '백업 중'
 	};
+	const stageLabel = { pull: '받는 중', start: '다시 시작 중', check: '확인 중', undo: '되돌리는 중' };
+	// The updates of this run, also when it was started elsewhere or before
+	// the page was opened.
+	let updating = $derived(list.some((a) => a.op === 'update'));
+	let batch = $derived(updating ? list.filter((a) => a.update) : []);
+	let batchDone = $derived(batch.filter((a) => a.update!.state === 'done').length);
+	let batchFailed = $derived(batch.filter((a) => a.update!.state === 'failed').map((a) => a.name));
+	$effect(() => {
+		if (!updating) return;
+		const t = setInterval(() => document.hidden || useApps.refresh(), 1500);
+		return () => clearInterval(t);
+	});
 	const web = (a: App) => `${a.webTls ? 'https' : 'http'}://${a.address || location.hostname}:${a.webPort}${a.webPath ?? ''}`;
 	const healthLabel = { healthy: '정상', unhealthy: '이상 있음', starting: '확인 중' };
 
@@ -162,6 +177,12 @@
 	<div><span>업데이트</span><strong>{list.some((a) => a.updateChecked || a.updateAvailable) ? `${outdated.length}개` : '—'}</strong></div>
 </div>
 
+{#if batch.length > 1}
+	<div class="box batch">
+		<UsageBar label="앱 업데이트" value={batch.reduce((n, a) => n + a.update!.percent, 0) / batch.length} detail={`${batch.length}개 중 ${batchDone}개 완료`} warnAt={101} dangerAt={101} />
+		{#if batchFailed.length}<p class="danger">실패: {batchFailed.join(', ')}</p>{/if}
+	</div>
+{/if}
 {#if list.length}
 	<div class="box">
 		<table>
@@ -215,7 +236,10 @@
 							{#if a.error}<p class="danger why">{a.error.split('\n').at(-1)}</p>{/if}
 						</td>
 						<td class="c-ver">
-							{#if a.updateAvailable}
+							{#if a.op === 'update' && a.update}
+								<div class="progress"><UsageBar label={stageLabel[a.update.stage ?? 'pull']} value={a.update.percent} warnAt={101} dangerAt={101} /></div>
+								{#if a.update.stage === 'pull' && a.update.bytes}<small class="muted">{bytes(a.update.bytes)} 받음</small>{/if}
+							{:else if a.updateAvailable}
 								<button type="button" class="update" disabled={!can || !!a.op} title="새 버전을 받습니다. 시작되지 않으면 이전 버전으로 되돌립니다" onclick={() => run(() => api.updateAppImages(a.name), `${a.name} 앱을 업데이트하는 중입니다`, { names: [a.name], done: `${a.name} 앱을 업데이트했습니다` })}>업데이트 적용</button>
 							{:else if a.updateChecked}<span class="ok">최신</span>
 							{:else}<span class="muted" title="위의 업데이트 확인을 누르면 새 버전이 있는지 알아봅니다">확인 안 함</span>{/if}
@@ -372,6 +396,22 @@
 
 	.box {
 		container-type: inline-size;
+	}
+
+	.batch {
+		margin-bottom: var(--sp-4);
+		padding: var(--sp-3) var(--sp-4);
+	}
+
+	.progress + small,
+	.batch p {
+		margin-top: var(--sp-1);
+	}
+
+	.progress {
+		min-width: 8rem;
+		max-width: 16rem;
+		font-size: var(--fs-caption);
 	}
 
 	.empty {
