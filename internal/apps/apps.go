@@ -187,6 +187,8 @@ type Manager struct {
 
 	mu       sync.Mutex
 	ops      map[string]string         // app -> operation in progress
+	held     map[string]bool           // apps whose containers an operation changes now (hold.go)
+	changed  chan struct{}             // closed when ops or held got smaller
 	errs     map[string]string         // app -> last failure
 	run      map[string]UpdateProgress // the apps of the current or last run of updates
 	problem  string                    // why the engine is not running though apps exist
@@ -576,6 +578,7 @@ func (m *Manager) end(name string, err error) {
 		m.updateEnds(name, err)
 	}
 	delete(m.ops, name)
+	m.wake()
 	m.mu.Unlock()
 	m.setErr(name, err)
 	if err != nil {
@@ -583,8 +586,21 @@ func (m *Manager) end(name string, err error) {
 	}
 }
 
-// background runs op for an app with a generous timeout (image pulls).
+// background runs op for an app with a generous timeout (image pulls), after
+// other operations on its containers (hold.go).
 func (m *Manager) background(name, op string, fn func(ctx context.Context) error) error {
+	return m.backgroundFree(name, op, func(ctx context.Context) error {
+		release, err := m.hold(ctx, name)
+		if err != nil {
+			return err
+		}
+		defer release()
+		return fn(ctx)
+	})
+}
+
+// backgroundFree is background for an op that takes hold itself.
+func (m *Manager) backgroundFree(name, op string, fn func(ctx context.Context) error) error {
 	if !m.begin(name, op) {
 		return ErrBusy
 	}

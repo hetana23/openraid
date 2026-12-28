@@ -113,7 +113,7 @@ func (m *Manager) checkJoins(app string, r *Report) {
 
 // rejoin recreates the running apps that use one of app's containers'
 // network: after that container was recreated or restarted they are cut
-// off (their network belongs to the old one).
+// off (their network belongs to the old one). The caller holds them (hold.go).
 func (m *Manager) rejoin(ctx context.Context, p Paths, app string) {
 	for _, d := range m.dependents(app) {
 		if m.stoppedByUser(d) {

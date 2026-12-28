@@ -11,13 +11,13 @@ import (
 // was closed and opened again.
 type UpdateProgress struct {
 	State   string `json:"state"`           // running | done | failed
-	Stage   string `json:"stage,omitempty"` // pull | start | check | undo
+	Stage   string `json:"stage,omitempty"` // pull | wait | start | check | undo
 	Percent int    `json:"percent"`         // of the whole update
 	Bytes   int64  `json:"bytes,omitempty"` // downloaded so far
 }
 
 // How far the whole update is when a stage starts; pulling is most of it.
-var stagePercent = map[string]int{"pull": 0, "start": 80, "check": 88, "undo": 88}
+var stagePercent = map[string]int{"pull": 0, "wait": 80, "start": 80, "check": 88, "undo": 88}
 
 // updateBegins and updateEnds are called with m.mu held.
 func (m *Manager) updateBegins(name string) {

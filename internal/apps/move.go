@@ -94,8 +94,14 @@ func (m *Manager) moveOne(ctx context.Context, p Paths, old, name string, runnin
 	defer func() {
 		m.mu.Lock()
 		delete(m.ops, name)
+		m.wake()
 		m.mu.Unlock()
 	}()
+	release, err := m.hold(ctx, name)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if running {
 		log(name + ": 잠깐 멈춤")
 		_ = m.compose(ctx, p, name, "unpause")

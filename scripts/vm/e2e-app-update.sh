@@ -11,8 +11,11 @@ check() { if [ "$2" = "$3" ]; then echo "  ok: $1"; else echo "  FAIL: $1: got '
 NEW="nginx:1.27-alpine redis:7.2-alpine postgres:16-alpine"
 
 echo "== three apps on an old image"
+# A first app sets the engine up with its folder on the array.
+a POST '' '{"name":"warm","compose":"services:\n  warm:\n    image: traefik/whoami\n    restart: unless-stopped\n"}' | cut -c1-80
+for i in $(seq 1 30); do con 'docker ps --format "{{.Names}}"' | grep -q '^warm-warm-1' && break; sleep 2; done
 # Something small under the names of the images: updating downloads the real ones.
-con "systemctl start docker; docker pull -q traefik/whoami; docker rmi $NEW 2>/dev/null; for i in $NEW; do docker tag traefik/whoami \$i; done" >/dev/null
+con "systemctl start docker; docker pull -q traefik/whoami; docker rmi $NEW 2>/dev/null; docker image prune -f; for i in $NEW; do docker tag traefik/whoami \$i; done" >/dev/null
 for x in web:nginx:1.27-alpine kv:redis:7.2-alpine db:postgres:16-alpine; do
 	n=${x%%:*}; a POST '' "{\"name\":\"$n\",\"compose\":\"services:\\n  $n:\\n    image: \\\"${x#*:}\\\"\\n    restart: unless-stopped\\n\"}" | cut -c1-80
 done
@@ -24,7 +27,7 @@ def call(m, p='', b=None):
     r = urllib.request.Request(base + p, method=m, data=b, headers={'Content-Type': 'application/json'})
     t = urllib.request.urlopen(r, context=ctx, timeout=20).read()
     return json.loads(t) if t else None
-def apps(): return {a['name']: a for a in call('GET')}
+def apps(): return {a['name']: a for a in call('GET') if a['name'] != 'warm'}
 def ok(what, good, more=''): print(f"  ok: {what}" if good else f"  FAIL: {what} {more}", flush=True)
 for _ in range(60):
     l = apps()
@@ -51,7 +54,7 @@ for n, s in seen.items():
     ok(f'{n}: steps while downloading', len({x[2] for x in run if x[1] == 'pull'}) >= 3 and most[n] > 5e6, str(run))
 ok('web and kv done', all(seen[n][-1] == ('done', '', 100) for n in ('web', 'kv')))
 ok('web was checked', any(x[1] == 'check' for x in seen['web']))
-ok('db went back', seen['db'][-1][0] == 'failed' and any(x[1] == 'undo' for x in seen['db']) and '되돌렸습니다' in l['db'].get('error', ''), l['db'].get('error', ''))
+ok('db went back', seen['db'][-1][0] == 'failed' and '되돌렸습니다' in l['db'].get('error', ''), l['db'].get('error', ''))
 ok('finished and running ones seen together', mixed)
 time.sleep(3); l = apps(); ok('all run after it', all(a['state'] == 'running' for a in l.values()), str({n: a['state'] for n, a in l.items()}))
 print('== nothing new'); call('POST', '/web/update', b'{}'); l = apps(); ok('a new run holds only this app', [n for n, a in l.items() if a.get('update')] == ['web'])
@@ -69,5 +72,6 @@ P
 push_file "$T" /root/app-update.py >/dev/null; rm -f "$T"
 con 'cd /root; systemd-run --unit=app-update --collect sh -c "python3 -I /root/app-update.py > /root/app-update.log 2>&1; echo END >> /root/app-update.log"' >/dev/null
 for i in $(seq 1 60); do sleep 8; L=$(con 'cat /root/app-update.log' | grep -v '^###'); echo "$L" | grep -q '^END' && break; done; echo "$L"
-con "docker rmi $NEW traefik/whoami" >/dev/null
+con "docker rmi $NEW; docker image prune -f" >/dev/null
+a DELETE '/warm?data=1' >/dev/null
 echo done

@@ -186,7 +186,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, name string) error {
 	if !m.exists(name) {
 		return ErrNotFound
 	}
-	return m.background(name, "update", func(ctx context.Context) error {
+	return m.backgroundFree(name, "update", func(ctx context.Context) error {
 		p, err := m.ensureEngine(ctx)
 		if err != nil {
 			return err
@@ -200,6 +200,23 @@ func (m *Manager) ApplyUpdate(ctx context.Context, name string) error {
 		if err := m.composeLines(ctx, p, name, m.pulling(name), "pull"); err != nil {
 			return fmt.Errorf("새 이미지를 받지 못했습니다 (앱은 그대로): %w", err)
 		}
+		oldTags := func(ctx context.Context) {
+			for ref, id := range old {
+				repo, tag, _ := splitRef(ref)
+				if terr := m.Engine.Tag(ctx, id, repo, tag); terr != nil {
+					slog.Error("rollback tag", "image", ref, "err", terr)
+				}
+			}
+		}
+		// Downloads run side by side; the containers of connected apps
+		// change one after the other.
+		m.stage(name, "wait")
+		release, err := m.holdUpdate(ctx, name)
+		if err != nil {
+			oldTags(context.WithoutCancel(ctx))
+			return err
+		}
+		defer release()
 		m.stage(name, "start")
 		err = m.compose(ctx, p, name, "up", "-d", "--remove-orphans")
 		if err == nil {
@@ -218,12 +235,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, name string) error {
 			return nil
 		}
 		m.stage(name, "undo")
-		for ref, id := range old {
-			repo, tag, _ := splitRef(ref)
-			if terr := m.Engine.Tag(ctx, id, repo, tag); terr != nil {
-				slog.Error("rollback tag", "image", ref, "err", terr)
-			}
-		}
+		oldTags(ctx)
 		if rerr := m.compose(ctx, p, name, "up", "-d", "--remove-orphans"); rerr != nil {
 			return fmt.Errorf("업데이트 실패, 이전 버전으로 되돌리기도 실패: %v / %v", err, rerr)
 		}
@@ -241,7 +253,7 @@ func (m *Manager) UpdateAll(ctx context.Context) {
 	}
 	m.mu.Unlock()
 	names = slices.DeleteFunc(names, func(n string) bool { return !m.autoUpdate(n) })
-	for _, n := range names {
+	for _, n := range m.startOrder(names) {
 		if m.stoppedByUser(n) {
 			continue // updating starts it
 		}
@@ -370,8 +382,14 @@ func (m *Manager) backupOne(ctx context.Context, p Paths, name, src, dir, stamp 
 	defer func() {
 		m.mu.Lock()
 		delete(m.ops, name)
+		m.wake()
 		m.mu.Unlock()
 	}()
+	release, err := m.hold(ctx, name)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if running {
 		log(name + ": 잠깐 멈춤")
 		if err := m.compose(ctx, p, name, "stop"); err != nil {

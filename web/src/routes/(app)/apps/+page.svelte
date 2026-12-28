@@ -75,7 +75,7 @@
 	const opLabel: Record<string, string> = {
 		restore: '되돌리는 중', install: '설치 중', update: '업데이트 중', start: '시작 중', stop: '정지 중', pause: '일시 정지 중', unpause: '계속하는 중', restart: '다시 시작 중', remove: '지우는 중', backup: '백업 중'
 	};
-	const stageLabel = { pull: '받는 중', start: '다시 시작 중', check: '확인 중', undo: '되돌리는 중' };
+	const stageLabel = { pull: '받는 중', wait: '연결된 앱 기다리는 중', start: '다시 시작 중', check: '확인 중', undo: '되돌리는 중' };
 	// The updates of this run, also when it was started elsewhere or before
 	// the page was opened.
 	let updating = $derived(list.some((a) => a.op === 'update'));
