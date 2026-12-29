@@ -263,6 +263,13 @@
   사용자(12-24): "재부팅했어" → **실기기 확인**: 화면에서 사용자가 직접 업데이트 확인 → 받아 두기 → 다시 시작, 실제 NAS 가 `v0.0.3-test` 로 켜지고 슬롯 확정, 점검 정상(앱 15개). `update_url` 은 releases/latest 로 되돌림(릴리스가 없어 404 가 정상). 시험 릴리스 `v0.0.3-test` 와 태그 두 개(`v0.0.2-test` 포함)는 사용자 요청("지워")으로 삭제. NAS 는 계속 `v0.0.3-test` 로 동작.
 - 사용자(12-28): "docker 업데이트 로그 확인", "업데이트 충돌 고치고 VM에서 시험해" → 실제 NAS 에서 gluetun 과 qbittorrent 를 함께 업데이트하자 qbittorrent 가 실패하고 이전 버전으로 돌아감. 원인: gluetun 업데이트 뒤 다시 연결(`rejoin`)이 qbittorrent 를 다시 만드는 동안 qbittorrent 자신의 업데이트도 같은 컨테이너를 바꿈. → `internal/apps/hold.go`: 컨테이너를 바꾸는 동안 그 앱과 그 앱을 거치는 앱들을 함께 잡아 두고 다른 작업은 기다림. 받기는 동시에, 바꾸기는 VPN 먼저. 화면에 "연결된 앱 기다리는 중".
   VM 시험 `e2e-apps-together.sh`(5쌍, 시점을 달리해 동시에): a819f80 은 5쌍 중 3쌍 실패(NAS 와 같은 오류), 고친 버전은 3번 모두 통과. `e2e-app-update.sh` 는 VM 에 남은 이미지 때문에 받기가 생략될 수 있어 정리 단계를 넣음; 되돌리기 단계(undo)는 너무 빨라 못 볼 때가 있어 결과로만 확인. 사용자(12-28): "녹화 없으면 슬롯 B에 설치해" → d8e9a90 을 NAS 예비 슬롯 B 에 설치(재부팅 안 함, 체크섬 정상). 사용자(12-28): "녹화 없으면 바로 재부팅하고 점검해" → 재부팅, B(d8e9a90)로 켜지고 슬롯 확정(`freeraid-b.conf`), 앱·디스크·네트워크 점검 이상 없음. 되돌릴 버전은 A(a819f80), 두 슬롯 모두 미러를 앎. 남은 것: 실제 NAS 에서 gluetun·qbittorrent 를 함께 업데이트해 보기(다음 새 이미지가 나올 때).
+- 사용자(12-30): "openraid OS 안정성 위주로 전체점검" → **점검만 함(코드·NAS 변경 없음)**. 실제 NAS(읽기 전용): 이상 없음, 최근 2주 로그에 디스크·메모리·멈춤 오류 없음, 두 슬롯 체크섬 정상. Go(-race)·웹 시험 통과. VM(d8e9a90): `app-update`(지난 수정 뒤 첫 실행)·`faults-apps`·`faults-space`·`faults-system` 통과(faults-system 은 전원 차단 뒤 VM 이미지의 옛 b43c0ba 로 돎).
+  **찾은 약점(아직 안 고침, 사용자 결정 대기)**
+  1. mergerfs 가 죽으면 `/mnt/user` 가 "Transport endpoint is not connected" 인데 어레이는 `started`, 문제 없음으로 나옴(마운트 표만 봄, `backend.go` Array). openraidd 재시작으로도 안 돌아오고 `systemctl restart mnt-user.mount` 로만 복구(VM). 앱 컨테이너가 옛 마운트를 계속 잡는지는 안 봄.
+  2. `smbd` 가 죽으면 `Restart=no` 라 꺼진 채로 남음(wsdd2 도 같이 꺼짐), 문제 목록에도 없음(VM). avahi 도 같음.
+  3. `notify.Observe` 는 첫 확인을 기록만 함 → 꺼진 동안·부팅 때 생긴 문제(예: 디스크가 안 잡힘)는 알림이 안 감. 매일 껐다 켜는 NAS 에서 특히 문제(코드와 VM 기록으로 확인).
+  4. 하드웨어 워치독을 안 씀(NAS 에 SP5100 TCO 있음, `RuntimeWatchdogUSec=0`), openraidd 도 `WatchdogSec` 없음: 45초 멈춰 두어도 systemd 는 active 로 봄(VM).
+  5. btrfs 데이터 디스크의 정기 검사(scrub) 기능이 없음. 실제 NAS 는 한 번도 안 함. SMART 긴 자가 검사도 없음.
 
 **로컬 LLM 비교 (12-27, 15 W 로 제한한 8코어 서버, llama.cpp CPU 실행, 한국어 문제만)**
 - 세 모델을 각자 가장 빠른 설정으로 시험. 짧은 문제 120개(40문제×3) 자동 채점: Gemma 4 E4B 93, Qwen3.5 9B 85, Gemma 4 26B A4B 120.
