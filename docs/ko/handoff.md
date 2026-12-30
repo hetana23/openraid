@@ -280,6 +280,7 @@
 - 사용자(12-30): "cloudflare 및 openraid api 키를 지금 되고있는 키인지 확인하고싶어" → 읽기만. NAS 에 도메인·Cloudflare 설정이 없고, 살펴본 설정 파일에서도 Cloudflare 키를 찾지 못함. OpenRAID 에는 API 키 기능이 없음(로그인만). Cloudflare 토큰은 사용자가 직접 확인하는 명령을 안내하고, "openraid api 키"가 무엇인지 물어봄.
 - 사용자(12-30): Cloudflare 토큰 확인 명령의 결과를 붙여 줌 → 토큰은 유효(active). 도메인 권한은 확인 안 함, OpenRAID 에 아직 등록 안 됨. "openraid api 키"가 무엇인지는 답 대기.
 - 사용자(12-30): "freeraid recovery key" → 물어본 키는 API 키가 아니라 관리자 복구 키였음. 사용자가 저장해 둔 키를 NAS 의 해시와 PC 에서 대조만 함(키를 쓰지 않음, 값 출력 안 함): 일치, 지금도 유효.
+- 사용자(12-30): "공유폴더를 ftp로도 사용할 수 있나" → 읽기만. FTP 기능 없음(SMB, NFS 만). SFTP 는 SSH 에 들어 있지만 관리자 계정 + SSH 키로만 되고 공유 사용자는 못 씀. 선택지: 앱(SFTPGo 등) 또는 공유 사용자용 SFTP 를 OS 에 추가. 어떤 기기에서 쓸지 답 대기.
 
 **로컬 LLM 비교 (12-27, 15 W 로 제한한 8코어 서버, llama.cpp CPU 실행, 한국어 문제만)**
 - 세 모델을 각자 가장 빠른 설정으로 시험. 짧은 문제 120개(40문제×3) 자동 채점: Gemma 4 E4B 93, Qwen3.5 9B 85, Gemma 4 26B A4B 120.
