@@ -102,15 +102,18 @@ type Manager struct {
 	FixTree func(dir string)
 	// OwnAccount: the Linux account was made by OpenRAID for a share user
 	// (no home, group users), so its name may be reused.
-	OwnAccount func(name string) bool
-	Root       string              // prefix for Pool paths (tests)
-	usage      map[string]uint64   // MeasureUsage
-	on         map[string][]string // disks with each share's folder (apply, MeasureUsage: never wakes disks to list)
-	usageAt    time.Time
-	fixes      map[string]OwnerFix          // FixAllOwners
-	Lchown     func(*os.Root, string) error // owners.go; nil: nobody:users (tests)
-	rootUID    uint32                       // whose files the daily pass takes: 0 (tests: their own)
-	Now        func() time.Time
+	OwnAccount   func(name string) bool
+	Root         string // prefix for Pool paths (tests)
+	trouble      string // Watch
+	smbdSeen     bool
+	smbdRestarts int
+	usage        map[string]uint64   // MeasureUsage
+	on           map[string][]string // disks with each share's folder (apply, MeasureUsage: never wakes disks to list)
+	usageAt      time.Time
+	fixes        map[string]OwnerFix          // FixAllOwners
+	Lchown       func(*os.Root, string) error // owners.go; nil: nobody:users (tests)
+	rootUID      uint32                       // whose files the daily pass takes: 0 (tests: their own)
+	Now          func() time.Time
 
 	mu     sync.Mutex
 	shares []config.Share

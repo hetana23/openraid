@@ -77,7 +77,16 @@ type Backend struct {
 	changesNA string // why changes is nil although status was read
 	checkedAt time.Time
 	refreshMu sync.Mutex // one snapraid status/diff run at a time
-	rebuild   []string   // slots still to be rebuilt from parity (config rebuild:)
+
+	// The pool's health (pool.go).
+	opMu       sync.Mutex // held while the array starts, stops or is repaired
+	cancelOp   context.CancelFunc
+	poolBroken bool
+	poolAnswer chan error // a look at the pool that has not ended yet
+	statPool   func(path string) error
+	poolWait   time.Duration
+
+	rebuild []string // slots still to be rebuilt from parity (config rebuild:)
 
 	// Hooks for services that use the pool (SMB shares): started after the
 	// array is up, stopped before it is unmounted.
@@ -116,6 +125,8 @@ func New(s config.SnapRAIDConfig) *Backend {
 		statfs:      statfs,
 		inodes:      inodes,
 		now:         time.Now,
+		statPool:    statPool,
+		poolWait:    5 * time.Second,
 		discTTL:     30 * time.Second,
 		statusTTL:   24 * time.Hour,
 		rebuild:     slices.Clone(s.Rebuild),
@@ -142,6 +153,8 @@ func (b *Backend) members() []Disk { return append(slices.Clone(b.layout.Parity)
 // disks are skipped (the array comes up degraded); a configured disk that
 // turns out to be the boot/system disk aborts the start.
 func (b *Backend) Start(ctx context.Context) error {
+	b.lockOp()
+	defer b.opMu.Unlock()
 	err := b.start(ctx)
 	b.mu.Lock()
 	b.startErr = err
@@ -706,7 +719,7 @@ func (b *Backend) Array(ctx context.Context) (storage.ArrayStatus, error) {
 	problems = append(problems, b.readOnlyProblems(mounts)...)
 	problems = append(problems, wearProblems(disks)...)
 	b.mu.Lock()
-	cacheErr := b.cacheErr
+	cacheErr, poolBroken := b.cacheErr, b.poolBroken
 	b.mu.Unlock()
 	if cacheErr != nil {
 		problems = append(problems, cacheErr.Error())
@@ -721,12 +734,16 @@ func (b *Backend) Array(ctx context.Context) (storage.ArrayStatus, error) {
 		problems = append(problems, fmt.Sprintf("%s 디스크를 교체함 — 패리티로 복구가 끝나야 다시 보호됩니다 (복구 작업이 멈췄다면 '복구 다시 시작')", r))
 	}
 	_, poolUp := mounts[b.layout.Pool.Mount]
+	poolBroken = poolBroken && poolUp
+	if poolBroken {
+		problems = append([]string{poolProblem}, problems...)
+	}
 
 	state := storage.ArrayStarted
 	switch {
 	case !poolUp:
 		state = storage.ArrayStopped
-	case missing > 0 || unmountedData > 0 || len(rebuild) > 0:
+	case missing > 0 || unmountedData > 0 || len(rebuild) > 0 || poolBroken:
 		state = storage.ArrayDegraded
 	}
 

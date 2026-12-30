@@ -270,6 +270,11 @@
   3. `notify.Observe` 는 첫 확인을 기록만 함 → 꺼진 동안·부팅 때 생긴 문제(예: 디스크가 안 잡힘)는 알림이 안 감. 매일 껐다 켜는 NAS 에서 특히 문제(코드와 VM 기록으로 확인).
   4. 하드웨어 워치독을 안 씀(NAS 에 SP5100 TCO 있음, `RuntimeWatchdogUSec=0`), openraidd 도 `WatchdogSec` 없음: 45초 멈춰 두어도 systemd 는 active 로 봄(VM).
   5. btrfs 데이터 디스크의 정기 검사(scrub) 기능이 없음. 실제 NAS 는 한 번도 안 함. SMART 긴 자가 검사도 없음.
+- 사용자(12-30): "약점 1~4번 고치고 VM에서 시험해" → 위 1~4 고침(5번 정기 검사는 안 함).
+  ① 풀: `internal/storage/snapraid/pool.go`, `cmd/openraidd/guard.go`(10초마다 봄 → 공유 멈춤 → 다시 마운트 → 풀을 쓰는 앱만 다시 시작, 녹화 중인 앱은 끝난 뒤; 한 시간에 3번까지). ② 공유: smbd·avahi `Restart=on-failure` + `internal/shares/watch.go`. ③ 알림: 알고 있는 문제를 부팅 USB 의 `open-problems.json` 에 두고 켜진 뒤 비교. ④ `RuntimeWatchdogSec=2min`(메인보드 워치독), openraidd `WatchdogSec=2min`(자기 웹 화면이 답할 때만 신호, `cmd/openraidd/watchdog.go`).
+  시험(**VM 만**): 새 `e2e-faults-services.sh`(59~64, docs/ko/fault-tests.md F) 모든 항목 통과(항목을 나눠 돌림; 고친 스크립트로 처음부터 끝까지 한 번에는 아직), 기존 `faults-apps`·`faults-system`·`shares`·`apps-together` 통과. 실제 메인보드의 워치독은 시험하지 않음.
+  시험 도구에서 찾은 것: `e2e-shares.sh` 가 HTTP 로 접속해 아무것도 시험하지 않고도 "ok" 로 나왔음 → HTTPS 로 바꾸고, `run-all.sh` 가 파이썬 오류와 `HTTP 0` 도 실패로 셈. HTTPS 를 안 쓰는 다른 오래된 스크립트도 같은 문제가 있을 수 있음(다음에 돌릴 때 확인).
+  VM 은 개발 이미지로 바뀜. 그 부팅 파일은 `dist/slot-DEV-do-not-ship` (NAS 에 넣지 말 것).
 
 **로컬 LLM 비교 (12-27, 15 W 로 제한한 8코어 서버, llama.cpp CPU 실행, 한국어 문제만)**
 - 세 모델을 각자 가장 빠른 설정으로 시험. 짧은 문제 120개(40문제×3) 자동 채점: Gemma 4 E4B 93, Qwen3.5 9B 85, Gemma 4 26B A4B 120.

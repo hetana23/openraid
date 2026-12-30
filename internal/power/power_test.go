@@ -182,6 +182,30 @@ func TestDownloading(t *testing.T) {
 	}
 }
 
+func TestRecordingIn(t *testing.T) {
+	for _, c := range []struct {
+		cgroup, cmd, file string
+		want              bool
+	}{
+		{"0::/system.slice/docker-abc.scope", "/usr/bin/ffmpeg -i x", "/dev/null", true},
+		{"0::/system.slice/docker-abc.scope", "python3 /app/server.py", "/out/a.mp4.part", true},
+		{"0::/system.slice/docker-abc.scope", "python3 /app/server.py", "/out/a.mp4", false},
+		{"0::/system.slice/docker-other.scope", "/usr/bin/ffmpeg -i x", "/dev/null", false},
+	} {
+		d := t.TempDir()
+		for _, s := range []string{"fd", "fdinfo"} {
+			os.MkdirAll(filepath.Join(d, "7", s), 0o755)
+		}
+		os.WriteFile(filepath.Join(d, "7", "cgroup"), []byte(c.cgroup+"\n"), 0o644)
+		os.WriteFile(filepath.Join(d, "7", "cmdline"), []byte(strings.ReplaceAll(c.cmd, " ", "\x00")+"\x00"), 0o644)
+		os.Symlink(c.file, filepath.Join(d, "7", "fd", "5"))
+		os.WriteFile(filepath.Join(d, "7", "fdinfo", "5"), []byte("flags:\t0100001\n"), 0o644)
+		if got := recordingIn(d, "abc"); got != c.want {
+			t.Errorf("%+v: %v", c, got)
+		}
+	}
+}
+
 func TestBeforeShutdown(t *testing.T) {
 	m, _ := newEnv(t)
 	alarm := func() string { b, _ := os.ReadFile(filepath.Join(m.RTC, "wakealarm")); return string(b) }

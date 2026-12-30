@@ -220,6 +220,8 @@ func (b *Backend) ApplyOp(ctx context.Context, p storage.Plan, report func(stora
 // Stop unmounts the pool, then every array disk. Later steps will stop
 // Docker and VMs first (design §6.2).
 func (b *Backend) Stop(ctx context.Context, report func(storage.Progress)) error {
+	b.lockOp()
+	defer b.opMu.Unlock()
 	if b.BeforeStop != nil {
 		report(storage.Progress{Indefinite: true, Message: "공유 폴더 서비스 정지", LogLine: "stop SMB shares"})
 		if err := b.BeforeStop(ctx); err != nil {

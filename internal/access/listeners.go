@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -84,6 +85,46 @@ func (l *Listeners) Close(secure bool, addr string) {
 			_ = srv.Close()
 		}
 	}()
+}
+
+// Alive asks the web UI's own ports for an answer, as a browser would: nil
+// when one answers, or when none is open (ports being switched).
+func (l *Listeners) Alive(ctx context.Context) error {
+	l.mu.Lock()
+	var urls []string
+	for k := range l.open {
+		scheme, addr, _ := strings.Cut(k, " ")
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			continue
+		}
+		if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+			host = "127.0.0.1"
+		}
+		urls = append(urls, scheme+"://"+net.JoinHostPort(host, port)+"/api/v1/health")
+	}
+	l.mu.Unlock()
+	c := &http.Client{
+		Transport: &http.Transport{DisableKeepAlives: true,
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, // this machine's own certificate
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	var errs []error
+	for _, u := range urls {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err == nil {
+			var res *http.Response
+			if res, err = c.Do(req); err == nil {
+				res.Body.Close()
+				cancel()
+				return nil
+			}
+		}
+		cancel()
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // Shutdown stops every server.

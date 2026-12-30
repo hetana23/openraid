@@ -10,6 +10,10 @@ After=network-online.target openraid-persist.service
 ExecStart=/usr/bin/openraidd -config /boot/config/openraid.yaml -fallback-config /usr/share/openraid/openraid.yaml
 Restart=on-failure
 RestartSec=2s
+# openraidd says every 24 s that its web UI answers (cmd/openraidd/watchdog.go).
+# When it hangs, systemd restarts it; shares and apps go on.
+WatchdogSec=2min
+NotifyAccess=main
 
 # Least privilege where it does not get in the way: openraidd must stay
 # root (mounting, formatting, RAID assembly, systemctl, firewall, accounts),

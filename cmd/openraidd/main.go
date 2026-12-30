@@ -137,6 +137,8 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	web := &access.Listeners{Failed: make(chan error, 4)}
+	go aliveLoop(ctx, web.Alive)
 
 	store, err := newBackend(ctx, cfg.Storage)
 	if err != nil {
@@ -182,6 +184,7 @@ func run() error {
 	// Notifications: settings (with secrets) next to the config on the USB,
 	// the event log on the array once it is up.
 	notifier := notify.New(filepath.Join(filepath.Dir(*cfgPath), "notifications.yaml"), layout.Writable)
+	notifier.ProblemsPath = filepath.Join(filepath.Dir(*cfgPath), "open-problems.json")
 	onJob := func(j jobs.Job) { notifyJob(notifier, j) }
 
 	// Sign-ins and warnings are kept on the array, across restarts.
@@ -534,7 +537,6 @@ func run() error {
 
 	// Firewall: LAN only, on the installed OS (in development it would
 	// change the developer's machine).
-	web := &access.Listeners{Failed: make(chan error, 4)}
 	var accessMgr *access.Manager
 	var backupMgr *backup.Manager
 	if *fallbackPath != "" {
@@ -638,6 +640,9 @@ func run() error {
 			if appsMgr != nil {
 				w = append(w, appsMgr.TroubleTexts()...)
 			}
+			if sharesMgr != nil && sharesMgr.Trouble() != "" {
+				w = append(w, sharesMgr.Trouble())
+			}
 			if *fallbackPath == "" {
 				return w
 			}
@@ -660,6 +665,10 @@ func run() error {
 		blessSoon(ctx, updater)
 	}
 
+	if b, ok := store.(*snapraid.Backend); ok && *fallbackPath != "" {
+		g := &guard{pool: b, shares: sharesMgr, apps: appsMgr, notify: func(l notify.Level, title, msg string) { notifier.Notify(l, title, msg) }, records: power.RecordingIn, now: time.Now}
+		go g.run(ctx)
+	}
 	go watchProblems(ctx, notifier, store, func() []string {
 		var out []string
 		if cfg.SharesProblem != nil {
@@ -670,6 +679,9 @@ func run() error {
 		}
 		if appsMgr != nil {
 			out = append(out, appsMgr.Troubles(ctx)...)
+		}
+		if sharesMgr != nil && sharesMgr.Trouble() != "" {
+			out = append(out, sharesMgr.Trouble())
 		}
 		return out
 	})

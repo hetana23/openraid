@@ -7,6 +7,7 @@
 set -u
 cd "$(dirname "$0")/../.."
 source scripts/vm/vmlib.sh
+export FR_SCHEME=https
 TMP=${TMPDIR:-/tmp}
 PW='Correct-Horse-9'
 api_call() { # <method> <path> [json]: print "HTTP <code> <body>"

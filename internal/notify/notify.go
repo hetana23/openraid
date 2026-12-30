@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -74,6 +75,11 @@ type Manager struct {
 	sender   *sender
 	problems map[string]bool // currently open problem keys (for change detection)
 	primed   bool
+	// ProblemsPath keeps the open problems on the boot USB, so that one that
+	// came up while the NAS was off is told after the start ("": not kept).
+	ProblemsPath string
+	started      time.Time       // the first Observe
+	unseen       map[string]bool // known from before the start, not seen since
 }
 
 // New loads the settings (a missing file means no channels).
@@ -250,39 +256,83 @@ func (m *Manager) Test(c Channel) error {
 	return m.deliver(c, Event{Level: LevelInfo, Title: "테스트 알림", Message: "OpenRAID 알림이 이 채널로 잘 도착합니다.", Time: m.Now()})
 }
 
+// startGrace: right after a start some problems have not shown again yet (an
+// app needs minutes to count as failing). Until then those not seen since the
+// start do not count as solved.
+const startGrace = 10 * time.Minute
+
 // Observe compares the current problems with the last ones and notifies
-// about new and resolved ones. The first call only records (no flood of
-// old problems at every boot — those are on the dashboard anyway).
+// about new and resolved ones. The first call after a start only loads what
+// was known before it: a problem that is new since then is told by the next
+// call, when it is still there, and an old one is not told at every boot.
 func (m *Manager) Observe(level Level, problems []string) {
 	cur := map[string]string{}
 	for _, p := range problems {
 		cur[key(p)] = p
 	}
 	m.mu.Lock()
-	primed := m.primed
+	if !m.primed {
+		m.primed, m.started = true, m.Now()
+		if known, ok := m.loadProblems(); ok {
+			m.problems, m.unseen = known, maps.Clone(known)
+		} else { // the very first time: nothing to compare with
+			for k := range cur {
+				m.problems[k] = true
+			}
+			m.saveProblems()
+		}
+		m.mu.Unlock()
+		return
+	}
 	prev := m.problems
 	next := map[string]bool{}
 	for k := range cur {
 		next[k] = true
 	}
-	m.problems, m.primed = next, true
-	m.mu.Unlock()
-	if !primed {
-		return
+	maps.DeleteFunc(m.unseen, func(k string, _ bool) bool { return next[k] })
+	if m.Now().Sub(m.started) < startGrace {
+		maps.Copy(next, m.unseen)
 	}
+	m.problems = next
+	if !maps.Equal(prev, next) {
+		m.saveProblems()
+	}
+	m.mu.Unlock()
 	for k, p := range cur {
 		if !prev[k] {
 			m.Notify(level, "문제 발생", p)
 		}
 	}
-	resolved := 0
-	for k := range prev {
-		if !next[k] {
-			resolved++
-		}
-	}
-	if resolved > 0 && len(cur) == 0 {
+	if len(prev) > 0 && len(next) == 0 {
 		m.Notify(LevelInfo, "문제 해결됨", "모든 문제가 해결되었습니다.")
+	}
+}
+
+func (m *Manager) loadProblems() (map[string]bool, bool) {
+	if m.ProblemsPath == "" {
+		return nil, false
+	}
+	b, err := os.ReadFile(m.ProblemsPath)
+	var keys []string
+	if err != nil || json.Unmarshal(b, &keys) != nil {
+		return nil, false
+	}
+	known := map[string]bool{}
+	for _, k := range keys {
+		known[k] = true
+	}
+	return known, true
+}
+
+// saveProblems is called with m.mu held, only when something changed (it
+// writes to the boot USB).
+func (m *Manager) saveProblems() {
+	if m.ProblemsPath == "" || !m.Writable {
+		return
+	}
+	b, _ := json.Marshal(slices.Sorted(maps.Keys(m.problems)))
+	if err := writeSecret(m.ProblemsPath, b); err != nil {
+		slog.Warn("keep the open problems", "err", err)
 	}
 }
 

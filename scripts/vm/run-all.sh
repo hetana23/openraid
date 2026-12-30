@@ -9,7 +9,7 @@ set -u
 cd "$(dirname "$0")/../.."
 # create first: it builds the standard 1 parity + 3 data array the others expect.
 # swap-copyin moves the parity to the 10 GB disk that later tests erase: create again after it.
-ALL=(create plans import single-disk replace swap-copyin create copyin-vfat copyin-ntfs shr shr-try shr-keep shr-mirror shares auth ssh hardening cache apps apps-vpn docker app-update apps-together docker-ui ghcr settings network network-multi security logins console usb-rewrite backup replica domain bond ups power-schedule power-download catchup logs-wake vms vms-lan vms-devices owners faults-files faults-apps faults-access faults-space faults-disks faults-system stage3)
+ALL=(create plans import single-disk replace swap-copyin create copyin-vfat copyin-ntfs shr shr-try shr-keep shr-mirror shares auth ssh hardening cache apps apps-vpn docker app-update apps-together docker-ui ghcr settings network network-multi security logins console usb-rewrite backup replica domain bond ups power-schedule power-download catchup logs-wake vms vms-lan vms-devices owners faults-files faults-apps faults-access faults-space faults-disks faults-system faults-services stage3)
 TESTS=("$@")
 [ ${#TESTS[@]} -eq 0 ] && TESTS=("${ALL[@]}")
 mkdir -p dist/vm-logs
@@ -25,7 +25,8 @@ for t in "${TESTS[@]}"; do
 	"$script" >"$log" 2>&1
 	rc=$?
 	# Not the echoed commands (###) nor systemd's TEMPFAIL on a planned restart.
-	fails=$(grep -av '^###' "$log" | grep -v TEMPFAIL | grep -c FAIL || true)
+	# A Python error or "HTTP 0" (no answer) means that nothing was tested.
+	fails=$(grep -av '^###' "$log" | grep -av TEMPFAIL | grep -acE 'FAIL|^Traceback|^HTTP 0' || true)
 	secs=$(( $(date +%s) - start ))
 	if [ $rc -ne 0 ] || [ "$fails" -gt 0 ]; then
 		SUMMARY+=("FAIL  $t  (exit $rc, $fails FAIL lines, ${secs}s) — $log")

@@ -148,6 +148,58 @@ func TestObserveChanges(t *testing.T) {
 	}
 }
 
+// A NAS that is switched off every night: what broke meanwhile is told.
+func TestObserveAcrossRestarts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "open-problems.json")
+	now := time.Date(2026, 12, 30, 7, 0, 0, 0, time.UTC)
+	boot := func() *Manager {
+		m := newManager(t)
+		m.ProblemsPath, m.Writable = path, true
+		m.Now = func() time.Time { return now }
+		return m
+	}
+	m := boot()
+	m.Observe(LevelWarning, []string{"보호 안 됨"}) // the first time ever
+	m.Observe(LevelWarning, []string{"보호 안 됨"})
+	if ev := m.Events(); len(ev) != 0 {
+		t.Fatalf("nothing is new: %+v", ev)
+	}
+
+	m = boot() // overnight a disk went missing; an app's failure shows later
+	m.Observe(LevelError, []string{"보호 안 됨", "disk2 없음"})
+	if len(m.Events()) != 0 {
+		t.Error("told by the second look, when it is still there")
+	}
+	m.Observe(LevelError, []string{"보호 안 됨", "disk2 없음"})
+	m.Observe(LevelError, []string{"보호 안 됨", "disk2 없음", "앱 x"})
+	if ev := m.Events(); len(ev) != 2 || !strings.Contains(ev[1].Message, "disk2") {
+		t.Fatalf("events: %+v", ev)
+	}
+
+	m = boot() // the same problems again: silence, also while the app is still quiet
+	for _, p := range [][]string{{"보호 안 됨", "disk2 없음"}, {"보호 안 됨", "disk2 없음"}, {"보호 안 됨", "disk2 없음", "앱 x"}} {
+		m.Observe(LevelError, p)
+		now = now.Add(2 * time.Minute)
+	}
+	if ev := m.Events(); len(ev) != 0 {
+		t.Fatalf("told twice: %+v", ev)
+	}
+
+	m = boot() // all well: said once the start is over
+	m.Observe(LevelWarning, nil)
+	now = now.Add(2 * time.Minute)
+	m.Observe(LevelWarning, nil)
+	if len(m.Events()) != 0 {
+		t.Error("too early to call it solved")
+	}
+	now = now.Add(startGrace)
+	m.Observe(LevelWarning, nil)
+	m.Observe(LevelWarning, nil)
+	if ev := m.Events(); len(ev) != 1 || ev[0].Title != "문제 해결됨" {
+		t.Fatalf("solved: %+v", ev)
+	}
+}
+
 func TestMoreChannels(t *testing.T) {
 	var mu sync.Mutex
 	var got []string
