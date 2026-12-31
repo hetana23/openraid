@@ -5,6 +5,7 @@
 	import { useApps, useArray, useSystem } from '#lib/live.svelte.ts';
 	import { ago, bytes } from '#lib/format.ts';
 	import { otherPorts } from '#lib/ports.ts';
+	import { firstDesc, loadSort, saveSort, sortApps, sortLabels, type SortKey } from '#lib/appsort.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import Switch from '#lib/ui/Switch.svelte';
@@ -13,6 +14,8 @@
 	import AppTerminal from '#lib/components/docker/AppTerminal.svelte';
 	import DockerNav from '#lib/components/docker/DockerNav.svelte';
 	import { goto } from '$app/navigation';
+	import ArrowDown from '@lucide/svelte/icons/arrow-down';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import Plus from '@lucide/svelte/icons/plus';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Terminal from '@lucide/svelte/icons/terminal';
@@ -108,6 +111,28 @@
 	}
 
 	let menu = $state('');
+	// The order. CPU and memory change every few seconds: while the pointer is
+	// on the table or a menu is open the rows stay put, so that a click does not
+	// land on another app.
+	let sort = $state(loadSort());
+	let over = $state(false);
+	let held: string[] = [];
+	let rows = $derived.by(() => {
+		const sorted = sortApps(list, sort);
+		if ((over || menu) && held.length === sorted.length && sorted.every((a) => held.includes(a.name))) {
+			return held.map((n) => sorted.find((a) => a.name === n)!);
+		}
+		held = sorted.map((a) => a.name);
+		return sorted;
+	});
+	function setSort(key: SortKey, desc = firstDesc(key)) {
+		held = []; // a new choice applies at once
+		sort = { key, desc };
+		saveSort(sort);
+	}
+	const sortBy = (key: SortKey) => setSort(key, sort.key === key ? !sort.desc : firstDesc(key));
+	const ariaSort = (...keys: SortKey[]) => (keys.includes(sort.key) ? (sort.desc ? 'descending' : 'ascending') : undefined);
+
 	let terminal = $state('');
 	let logs = $state<{ name: string; text: string } | null>(null);
 	async function showLogs(name: string) {
@@ -183,18 +208,29 @@
 		{#if batchFailed.length}<p class="danger">실패: {batchFailed.join(', ')}</p>{/if}
 	</div>
 {/if}
+{#snippet head(key: SortKey, label: string)}
+	<button type="button" class="sort" title={`${sortLabels[key]} 순으로 정렬`} onclick={() => sortBy(key)}>{label}{#if sort.key === key}{#if sort.desc}<ArrowDown />{:else}<ArrowUp />{/if}{/if}</button>
+{/snippet}
 {#if list.length}
+	<div class="order">
+		<label><span>정렬</span>
+			<select value={sort.key} onchange={(e) => setSort(e.currentTarget.value as SortKey)}>
+				{#each Object.entries(sortLabels) as [key, label] (key)}<option value={key}>{label}</option>{/each}
+			</select>
+		</label>
+		<Button title="정렬 방향 바꾸기" onclick={() => sortBy(sort.key)}>{#if sort.desc}<ArrowDown /> 내림차순{:else}<ArrowUp /> 오름차순{/if}</Button>
+	</div>
 	<div class="box">
-		<table>
+		<table onpointerenter={(e) => (over = e.pointerType === 'mouse')} onpointerleave={() => (over = false)}>
 			<caption class="visually-hidden">앱 목록</caption>
 			<thead>
 				<tr>
-					<th scope="col">앱</th><th scope="col" class="c-ver">버전</th><th scope="col" class="c-port">접속 포트</th><th scope="col" class="c-dir">폴더 (앱 → NAS)</th>
-					<th scope="col" class="c-use">사용량</th><th scope="col" class="c-auto">자동 시작</th><th scope="col" class="c-up">켜진 시간</th>
+					<th scope="col" aria-sort={ariaSort('name', 'state')}>{@render head('name', '앱')}</th><th scope="col" class="c-ver" aria-sort={ariaSort('update')}>{@render head('update', '버전')}</th><th scope="col" class="c-port" aria-sort={ariaSort('port')}>{@render head('port', '접속 포트')}</th><th scope="col" class="c-dir">폴더 (앱 → NAS)</th>
+					<th scope="col" class="c-use" aria-sort={ariaSort('cpu', 'mem')}>{@render head('cpu', 'CPU')} · {@render head('mem', '메모리')}</th><th scope="col" class="c-auto" aria-sort={ariaSort('auto')}>{@render head('auto', '자동 시작')}</th><th scope="col" class="c-up" aria-sort={ariaSort('up')}>{@render head('up', '켜진 시간')}</th>
 				</tr>
 			</thead>
 			<tbody>
-				{#each list as a, i (a.name)}
+				{#each rows as a, i (a.name)}
 					<tr>
 						<td>
 							<div class="app" data-appmenu={menu === a.name || undefined}>
@@ -207,7 +243,7 @@
 									</span>
 								</button>
 								{#if menu === a.name}
-									<div class="menu" class:up={i > 3 && i >= list.length - 3} role="menu" tabindex="-1" onclick={() => (menu = '')} onkeydown={() => {}}>
+									<div class="menu" class:up={i > 3 && i >= rows.length - 3} role="menu" tabindex="-1" onclick={() => (menu = '')} onkeydown={() => {}}>
 										{#if isOn(a)}
 											{#if a.webPort}<a role="menuitem" href={web(a)} target="_blank" rel="noopener"><ExternalLink /> 열기</a>{/if}
 											<button type="button" role="menuitem" disabled={!can} onclick={() => (terminal = a.name)}><Terminal /> 터미널</button>
@@ -434,6 +470,60 @@
 		font-weight: var(--fw-semibold);
 		text-align: left;
 		white-space: nowrap;
+	}
+
+	.sort {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--sp-1);
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.sort:hover {
+		color: var(--text);
+	}
+
+	th[aria-sort] .sort:has(:global(svg)) {
+		color: var(--text);
+	}
+
+	.sort :global(svg) {
+		width: 0.875rem;
+		height: 0.875rem;
+	}
+
+	.order {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--sp-2);
+		margin-bottom: var(--sp-2);
+	}
+
+	.order label {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
+	}
+
+	.order select {
+		height: var(--control-h);
+		padding: 0 var(--sp-2);
+		border: 1px solid var(--border);
+		border-radius: var(--r-control);
+		background: var(--surface);
+		color: var(--text);
+	}
+
+	.order span {
+		color: var(--text-muted);
+		font-size: var(--fs-caption);
 	}
 
 	th:first-child {
