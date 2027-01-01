@@ -49,8 +49,10 @@ make test         # go vet, go test, svelte-check
 
 - Keep commits focused; the message explains *why*.
 - Design decisions are written down in `docs/ko/design-*.md` (Korean for now;
-  English versions are planned). Update the design document and
-  `docs/ROADMAP.md` together with the code.
+  English versions are planned). Update the design document
+  and the roadmap (`docs/ROADMAP.md`, `docs/ROADMAP.en.md`) together with the code. The README,
+  the roadmap and the install guide are Korean by default with a separate
+  English version: change both.
 - User-facing text is Korean first (English later via i18n).
 - The project is licensed under **AGPL-3.0**. By contributing you agree that
   your contribution is released under the same license.
