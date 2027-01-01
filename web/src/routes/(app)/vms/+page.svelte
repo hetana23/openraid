@@ -241,7 +241,7 @@
 				{:else}
 					<p class="muted">운영체제를 설치할 ISO 파일을 올리거나, NAS 에 이미 있는 파일을 고르세요.</p>
 				{/if}
-				<p class="caption muted">Windows 를 빠르게 쓰려면 VM 을 만들기 전에 virtio-win ISO 도 올리세요. 설치 중 "드라이버 로드"에서 고르면 됩니다.</p>
+				<p class="caption muted">Windows 를 빠르게 쓰려면 VM 을 만들기 전에 virtio-win ISO 도 넣으세요. 설치에 필요한 드라이버는 거기서 자동으로 꺼내 씁니다.</p>
 				{#if upload}
 					<div><span class="caption">{upload.name} 올리는 중 {upload.pct}%</span><UsageBar value={upload.pct} /></div>
 					<div class="actions"><Button onclick={() => upload?.xhr.abort()}>멈추기</Button></div>

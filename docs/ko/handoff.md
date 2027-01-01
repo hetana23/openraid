@@ -291,6 +291,7 @@
 - 사용자(01-01): "기본 한글문서로 작성하고 EN 문서는 따로 만들어" → **문서 규칙: 한국어가 기본, 영어판은 따로.** README.md(한국어)/README.en.md, docs/ROADMAP.md(한국어, 지금 상태로 새로 정리)/docs/ROADMAP.en.md, docs/ko/install.md/docs/en/install.md. 고칠 때 두 언어를 함께 고칠 것.
 - 사용자(01-01): "개발자용 문서 3개도 한국어 기본으로 바꿔서 올리고" → CONTRIBUTING, docs/DEVELOPMENT, docs/ARCHITECTURE 도 한국어 기본(`.md`) + 영어판(`.en.md`). 옛 내용(libvirt, WebSocket 예정, NonRAID 가 있는 것처럼 적힌 것, Docker 는 나중에)을 지금 상태로 고침. 한국어만 있는 것: 설계 문서, fault-tests, 이 기록.
 - 사용자(01-01): "vm 초기세팅 및 수정 관련해서 Unraid는 어떻게 진행했는지 알고싶은데 시각자료가 있나" → 조사만. Unraid 공식 VM 안내서에는 만들기·수정 화면 그림이 없어(글만, vDisk 늘리기 그림 3장) 문서 내용을 그림으로 그려 보여 주고 영상 링크를 안내. 코드 변경 없음.
+- 사용자(01-01): "드라이버 자동 넣기랑 기본/고급 보기 만들고 VM에서 시험해" → 둘 다 만듦 (`docs/ko/design-vms.md` "기본 보기·고급 보기", "Windows 드라이버 자동 넣기"). 시험 VM 에서 실제 Windows 10·11 26H2 설치 프로그램으로 확인: 디스크가 바로 보이고, 끄면 안 보임. 사용 조건 동의 전까지만 봄(끝까지 설치는 안 함). Hyper-V 안의 KVM 은 보안 부팅 펌웨어(SMM)에서 멈춰 보안 부팅은 끄고 시험. 화면 시험은 `scripts/vm/ui-vms.mjs`. 휴대폰에서 VM 입력 화면이 3열로 좁던 것도 고침. NAS 에는 아직 설치 안 함.
 
 **로컬 LLM 비교 (12-27, 15 W 로 제한한 8코어 서버, llama.cpp CPU 실행, 한국어 문제만)**
 - 세 모델을 각자 가장 빠른 설정으로 시험. 짧은 문제 120개(40문제×3) 자동 채점: Gemma 4 E4B 93, Qwen3.5 9B 85, Gemma 4 26B A4B 120.

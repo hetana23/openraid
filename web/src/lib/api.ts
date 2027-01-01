@@ -463,6 +463,7 @@ export interface VMInput {
 	disks?: VMDisk[];
 	isoBus?: '' | 'sata' | 'usb';
 	driverISO?: string; // '' newest virtio-win (Windows), 'none', or a file
+	injectDrivers?: boolean | null; // Windows Setup finds the VirtIO drivers by itself; null: on for a new Windows VM
 	bootFrom?: '' | 'disk' | 'cd';
 	netModel?: '' | VMNetModel;
 	mac?: string;

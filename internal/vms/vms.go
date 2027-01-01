@@ -8,6 +8,7 @@
 package vms
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -71,9 +72,12 @@ type VM struct {
 	// DriverISO: a second CD (virtio-win). Empty: the newest virtio-win
 	// for Windows; "none": no second CD.
 	DriverISO string `yaml:"driver_iso,omitempty" json:"driverISO"`
-	BootFrom  string `yaml:"boot_from,omitempty" json:"bootFrom"` // disk | cd
-	NetModel  string `yaml:"net_model,omitempty" json:"netModel"` // virtio | virtio-net | e1000e | e1000 | rtl8139 | vmxnet3
-	NICs      []NIC  `yaml:"nics,omitempty" json:"nics"`          // more network cards
+	// InjectDrivers: Windows Setup finds the VirtIO drivers by itself
+	// (inject.go). On for new Windows VMs; empty: off, as before it existed.
+	InjectDrivers *bool  `yaml:"inject_drivers,omitempty" json:"injectDrivers"`
+	BootFrom      string `yaml:"boot_from,omitempty" json:"bootFrom"` // disk | cd
+	NetModel      string `yaml:"net_model,omitempty" json:"netModel"` // virtio | virtio-net | e1000e | e1000 | rtl8139 | vmxnet3
+	NICs          []NIC  `yaml:"nics,omitempty" json:"nics"`          // more network cards
 	// Shares: NAS shares the VM sees as folders (virtiofs, tag = share name).
 	Shares []string `yaml:"shares,omitempty" json:"shares"`
 }
@@ -334,6 +338,10 @@ func (m *Manager) Create(v VM) error {
 		return err
 	}
 	v.Virtio = v.OS == "linux" || virtioISO(p.ISOs) != "" // before the defaults that follow from it
+	if v.windows() && v.InjectDrivers == nil {
+		on := true
+		v.InjectDrivers = &on
+	}
 	if err := m.check(&v, p); err != nil {
 		return err
 	}
@@ -489,7 +497,8 @@ func (m *Manager) Start(ctx context.Context, name string) (err error) {
 	if err != nil {
 		return err
 	}
-	defer func() { m.setErr(name, err) }()
+	var note error // what did not work in a VM that runs all the same
+	defer func() { m.setErr(name, cmp.Or(err, note)) }()
 	p, err := m.Locate()
 	if err != nil {
 		return refuse("%s", err)
@@ -547,6 +556,7 @@ func (m *Manager) Start(ctx context.Context, name string) (err error) {
 	if err := m.firmware(v, dir); err != nil {
 		return err
 	}
+	note = m.addDrivers(&v, p.ISOs, rd)
 	if err := m.network(ctx, v); err != nil {
 		return err
 	}

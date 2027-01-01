@@ -2,6 +2,7 @@
 	// The VM form: a template, then every part of the virtual PC
 	// (docs/ko/design-vms.md §6). Empty choices mean the default for the OS.
 	import { api, type ISO, type VM, type VMDevice, type VMDisk, type VMInput, type VMNic, type VMOptions } from '#lib/api.ts';
+	import { blank, hasDriverISO, hiddenChanges, loadAdvanced, saveAdvanced, templates } from '#lib/vmform.ts';
 	import Button from '#lib/ui/Button.svelte';
 
 	let {
@@ -26,23 +27,6 @@
 		onerror: (msg: string) => void;
 	} = $props();
 
-	type Template = { id: string; label: string; os: 'linux' | 'windows'; set: Partial<VMInput> };
-	const templates: Template[] = [
-		{ id: 'windows11', label: 'Windows 11', os: 'windows', set: { memoryMB: 4096, diskGB: 64, tpm: true, secureBoot: true } },
-		{ id: 'windows10', label: 'Windows 10', os: 'windows', set: { memoryMB: 4096, diskGB: 64, tpm: false, secureBoot: false } },
-		{ id: 'windows-server', label: 'Windows Server', os: 'windows', set: { memoryMB: 4096, diskGB: 64, tpm: true, secureBoot: true } },
-		{ id: 'ubuntu', label: 'Ubuntu', os: 'linux', set: { memoryMB: 4096, diskGB: 32 } },
-		{ id: 'debian', label: 'Debian', os: 'linux', set: { memoryMB: 2048, diskGB: 32 } },
-		{ id: 'fedora', label: 'Fedora', os: 'linux', set: { memoryMB: 4096, diskGB: 32 } },
-		{ id: 'linux', label: '기타 Linux', os: 'linux', set: { memoryMB: 2048, diskGB: 32 } },
-		{ id: 'other', label: '기타 OS (BIOS)', os: 'linux', set: { memoryMB: 2048, diskGB: 32, firmware: 'bios', diskBus: 'sata', netModel: 'e1000', video: 'vga' } }
-	];
-
-	const blank = (): VMInput => ({
-		name: '', os: 'linux', cpus: 2, memoryMB: 2048, diskGB: 32, iso: '', autostart: false, performance: false, network: '', pci: [], usb: [],
-		description: '', template: 'ubuntu', cpuMode: '', pin: [], machine: '', firmware: '', secureBoot: null, tpm: null, hyperv: null,
-		usbController: '', video: '', sound: '', diskBus: '', diskFormat: '', disks: [], isoBus: '', driverISO: '', bootFrom: '', netModel: '', mac: '', nics: [], shares: []
-	});
 	function fromVM(v: VM): VMInput {
 		return {
 			...blank(), ...v, name: v.name, os: v.os as 'linux' | 'windows', cpus: v.cpus ?? v.vcpus, memoryMB: v.memoryMB ?? 2048, diskGB: v.diskGB ?? 32,
@@ -56,6 +40,14 @@
 	}
 	let form = $state<VMInput>(initial());
 	let startAfter = $state(true);
+
+	// The basic view has what most VMs need; the browser remembers the choice.
+	let advanced = $state(loadAdvanced());
+	function view(on: boolean) {
+		advanced = on;
+		saveAdvanced(on);
+		if (!on && !form.pin?.length) byHand = false;
+	}
 	$effect.pre(() => {
 		form = editing ? fromVM(editing) : initial();
 	});
@@ -85,6 +77,7 @@
 	$effect.pre(() => {
 		byHand = !!editing?.pin?.length;
 	});
+	const hidden = $derived(hiddenChanges({ ...form, pin: byHand ? form.pin : [] }, !editing));
 	const othersPinned = $derived(new Set((opts?.pinned ?? []).filter((c) => !(editing?.pin ?? []).includes(c))));
 	function togglePin(c: number, on: boolean) {
 		form.pin = on ? [...new Set([...(form.pin ?? []), c])].sort((a, b) => a - b) : (form.pin ?? []).filter((x) => x !== c);
@@ -136,6 +129,15 @@
 </script>
 
 <form class="vmform" onsubmit={(e) => { e.preventDefault(); submit(); }}>
+	<div class="span view">
+		<div class="seg" role="group" aria-label="보기">
+			<button type="button" class:on={!advanced} aria-pressed={!advanced} onclick={() => view(false)}>기본 보기</button>
+			<button type="button" class:on={advanced} aria-pressed={advanced} onclick={() => view(true)}>고급 보기</button>
+		</div>
+		{#if !advanced}
+			<span class="hint">{hidden.length ? `고급 보기에서 바꾼 항목이 그대로 적용됩니다: ${hidden.join(', ')}` : '꼭 필요한 항목만 보입니다. 나머지는 운영체제에 맞는 기본값을 씁니다.'}</span>
+		{/if}
+	</div>
 	{#if !editing}
 		<fieldset class="span">
 			<legend>템플릿</legend>
@@ -160,6 +162,7 @@
 
 	<fieldset>
 		<legend>CPU · 메모리</legend>
+		{#if advanced}
 		<label>
 			<span>CPU 모드</span>
 			<select bind:value={form.cpuMode} disabled={!writable}>
@@ -171,7 +174,10 @@
 			<button type="button" class:on={!byHand} onclick={() => (byHand = false)}>개수로 정하기</button>
 			<button type="button" class:on={byHand} onclick={() => ((byHand = true), (form.pin = form.pin?.length ? form.pin : []))}>코어 직접 고르기</button>
 		</div>
-		{#if byHand}
+		{/if}
+		{#if byHand && !advanced}
+			<p class="hint">직접 고른 코어 {form.pin?.length ?? 0}개를 씁니다 — 고급 보기에서 바꿀 수 있습니다.</p>
+		{:else if byHand}
 			<div class="cores" role="group" aria-label="CPU 코어">
 				{#each opts?.cores ?? [] as core, i (i)}
 					<div class="core" title={`물리 코어 ${i}`}>
@@ -194,9 +200,10 @@
 				{#each [...new Set([512, 1024, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536, form.memoryMB])].sort((a, b) => a - b) as m (m)}<option value={m}>{mem(m)}</option>{/each}
 			</select>
 		</label>
-		<label class="check"><input type="checkbox" bind:checked={form.performance} disabled={!writable} /> 성능 모드 — 메모리를 고정하고, 코어를 고르지 않았으면 전용 코어를 자동으로 잡습니다</label>
+		{#if advanced}<label class="check"><input type="checkbox" bind:checked={form.performance} disabled={!writable} /> 성능 모드 — 메모리를 고정하고, 코어를 고르지 않았으면 전용 코어를 자동으로 잡습니다</label>{/if}
 	</fieldset>
 
+	{#if advanced}
 	<fieldset>
 		<legend>머신 · 펌웨어</legend>
 		<label>
@@ -225,12 +232,14 @@
 			</select>
 		</label>
 	</fieldset>
+	{/if}
 
-	<fieldset class="span">
+	<fieldset class:span={advanced}>
 		<legend>저장장치</legend>
 		<div class="row disk">
 			<span class="tag">디스크 1</span>
 			<label><span>크기 (GB){editing ? ' — 늘리기만' : ''}</span><input type="number" min={editing?.diskGB ?? 1} bind:value={form.diskGB} disabled={!writable} /></label>
+			{#if advanced}
 			<label>
 				<span>형식</span>
 				<select bind:value={form.diskFormat} disabled={!writable || !!editing}>
@@ -248,7 +257,9 @@
 					<option value="usb">USB</option>
 				</select>
 			</label>
+			{/if}
 		</div>
+		{#if advanced}
 		{#each form.disks ?? [] as d, i (i)}
 			<div class="row disk">
 				<span class="tag">디스크 {i + 2}</span>
@@ -293,6 +304,9 @@
 			{#if editing && (editing.disks?.length ?? 0) > 0}<span class="hint">뺀 디스크의 파일은 VM 폴더에 남습니다.</span>{/if}
 		</div>
 		<p class="hint">가상 디스크는 SSD 풀의 domains 공유에, 쓰는 만큼만 자리를 차지합니다. "PC 의 디스크 통째로"는 어레이·SSD 풀·부팅 USB 가 아닌 디스크만 고를 수 있습니다.</p>
+		{:else}
+			<p class="hint">실제로 쓰는 만큼만 자리를 차지합니다.</p>
+		{/if}
 	</fieldset>
 
 	<fieldset>
@@ -304,6 +318,15 @@
 				{#each isos as i (i.name)}<option value={i.name}>{i.name}{i.missing ? ' (파일 없음)' : ''}</option>{/each}
 			</select>
 		</label>
+		{#if isWin}
+			<label class="check"><input type="checkbox" checked={on(form.injectDrivers, !editing)} disabled={!writable} onchange={(e) => (form.injectDrivers = e.currentTarget.checked)} /> Windows 설치 때 VirtIO 드라이버 자동으로 넣기</label>
+			{#if hasDriverISO(isos, form.driverISO)}
+				<p class="hint">설치 화면에서 드라이버를 따로 고르지 않아도 디스크가 보입니다.</p>
+			{:else}
+				<p class="hint warn">드라이버가 든 virtio-win ISO 가 없습니다. "설치 ISO" 목록에 넣으면 쓸 수 있습니다{editing ? '' : ' — 지금 만들면 드라이버가 필요 없는 SATA 로 연결합니다'}.</p>
+			{/if}
+		{/if}
+		{#if advanced}
 		<label>
 			<span>드라이버 ISO (두 번째 CD)</span>
 			<select bind:value={form.driverISO} disabled={!writable}>
@@ -326,8 +349,10 @@
 				<option value="cd">CD 먼저</option>
 			</select>
 		</label>
+		{/if}
 	</fieldset>
 
+	{#if advanced}
 	<fieldset>
 		<legend>화면 · 소리</legend>
 		<label>
@@ -369,8 +394,9 @@
 			{:else}VM 안에서 폴더로 보입니다 (virtiofs). Linux: <code>mount -t virtiofs 공유이름 /mnt/공유이름</code>. Windows: WinFsp 와 virtio-win 의 VirtIO-FS 서비스를 설치하세요.{/if}
 		</p>
 	</fieldset>
+	{/if}
 
-	<fieldset class="span">
+	<fieldset class:span={advanced}>
 		<legend>네트워크</legend>
 		<div class="row nic">
 			<span class="tag">카드 1</span>
@@ -382,6 +408,7 @@
 					{#if form.network && !lans.some((l) => l.id === form.network)}<option value={form.network}>꺼진 랜 연결 ({form.network})</option>{/if}
 				</select>
 			</label>
+			{#if advanced}
 			<label>
 				<span>종류</span>
 				<select bind:value={form.netModel} disabled={!writable}>
@@ -395,7 +422,9 @@
 				</select>
 			</label>
 			<label><span>MAC 주소</span><input bind:value={form.mac} placeholder={editing ? '' : '자동'} disabled={!writable} class="mono" /></label>
+			{/if}
 		</div>
+		{#if advanced}
 		{#each form.nics ?? [] as n, i (i)}
 			<div class="row nic">
 				<span class="tag">카드 {i + 2}</span>
@@ -417,14 +446,15 @@
 				<button type="button" class="link" disabled={!writable} onclick={() => (form.nics = form.nics!.filter((_, j) => j !== i))}>빼기</button>
 			</div>
 		{/each}
+		{/if}
 		<div class="actions start">
-			<Button disabled={!writable || (form.nics?.length ?? 0) >= 3} onclick={addNic}>네트워크 카드 추가</Button>
+			{#if advanced}<Button disabled={!writable || (form.nics?.length ?? 0) >= 3} onclick={addNic}>네트워크 카드 추가</Button>{/if}
 			{#if !lans.length}<span class="hint">VM 이 공유기에서 직접 IP 를 받게 하려면 <a href="/system#network">설정 › 네트워크</a>에서 켜세요.</span>{/if}
 		</div>
 	</fieldset>
 
 
-	<fieldset class="span">
+	<fieldset class:span={advanced}>
 		<legend>실제 장치</legend>
 		{#if devices}
 			{#if !devices.iommu}<p class="hint warn">그래픽카드 같은 PCI 장치를 연결하려면 BIOS 설정에서 IOMMU(Intel VT-d 또는 AMD-Vi)를 켜세요.</p>{/if}
@@ -443,7 +473,7 @@
 		{/if}
 	</fieldset>
 
-	{#if editing}
+	{#if editing && advanced}
 		<fieldset class="span">
 			<legend>고급</legend>
 			{#if command}
@@ -469,8 +499,27 @@
 		align-items: start;
 	}
 
+	@media (max-width: 900px) {
+		.vmform {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 600px) {
+		.vmform {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
 	.span {
 		grid-column: 1 / -1;
+	}
+
+	.view {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--sp-2) var(--sp-3);
 	}
 
 	fieldset {

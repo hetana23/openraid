@@ -154,6 +154,24 @@ Unraid 는 7.1 에서 CPU 고정을 오히려 선택 사항으로 돌렸고, hug
 
 확인: 하드웨어 조합 6가지를 이 PC 의 실제 QEMU 로 켜 봄 (`OPENRAID_QEMU_SMOKE`, KVM 없이 TCG). 테스트 VM 안의 VM 시험은 `scripts/vm/e2e-vms-detail.sh`.
 
+### 기본 보기·고급 보기 (2027-01-01)
+
+Unraid 처럼 처음에는 꼭 필요한 항목만 보인다: 템플릿, 이름·설명·시작, CPU 개수·메모리, 디스크 크기, 설치 ISO, 네트워크 연결, 실제 장치. 나머지는 "고급 보기"에 있고, 고른 보기는 브라우저가 기억한다.
+
+- 고급에서 템플릿과 다르게 바꾼 것은 기본 보기로 돌아와도 적용되며, 그 이름을 위에 적어 준다 (`web/src/lib/vmform.ts` `hiddenChanges`).
+- 휴대폰 너비에서는 한 줄로 쌓는다.
+
+### Windows 드라이버 자동 넣기 (2027-01-01)
+
+Windows 설치 프로그램에는 VirtIO 드라이버가 없어 디스크가 안 보인다. VM 을 켤 때 virtio-win ISO 에서 설치에 필요한 드라이버 셋(viostor, vioscsi, NetKVM)만 꺼내 2MB 쯤의 CD 를 만들어 하나 더 꽂는다 (`internal/vms/inject.go`, ISO 읽기·쓰기는 `internal/isofs`).
+
+- 드라이버는 `$WinPEDriver$` 폴더에 넣는다. Windows 설치 프로그램이 드라이브마다 이 폴더를 찾아 스스로 읽고, 설치될 Windows 에도 넣는다. 응답 파일(autounattend.xml)은 쓰지 않는다: 사용자 ISO 에 든 것을 덮을 수 있어서다. 사용 조건 동의 같은 질문은 그대로 사용자가 답한다.
+- 켜지는 조건: Windows VM, 설치 ISO 가 꽂혀 있음, virtio-win ISO 가 있음, VirtIO·SCSI 디스크나 VirtIO 네트워크를 씀. 새 VM 은 기본 켬, 이 기능 전에 만든 VM 은 그대로(끔).
+- 템플릿에 따라 w11 / w10 / 서버(2k25·2k22·2k19 모두, 설치 프로그램이 고름) 폴더를 쓴다.
+- CD 는 SATA 자리가 남으면 SATA, 없으면 USB 로 꽂는다. 드라이버를 못 꺼내면 VM 은 CD 없이 켜지고 목록에 이유가 보인다.
+
+확인 (시험 VM 안의 실제 설치 프로그램, 사용 조건 동의 전까지): Windows 10 과 Windows 11 26H2 에서 VirtIO 디스크가 바로 보임. Windows 11 에서 기능을 끄면 안 보임. SCSI 디스크 + USB CD 구성에서도 디스크가 보이고 네트워크가 IP 를 받음. **아직 안 해 본 것:** 끝까지 설치해 부팅하기, Windows Server, 보안 부팅을 켠 상태(Hyper-V 안의 KVM 은 보안 부팅 펌웨어에서 멈춤), 실제 NAS.
+
 ## 7. 구현 순서
 
 1. ~~패키지, VM 정의·목록·시작·정지, 만들기 화면, ISO 올리기, 웹 콘솔, NAT 네트워크~~ 완료 (VM 시험)

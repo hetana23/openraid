@@ -67,6 +67,7 @@
 	{#if windows}
 		<details class="hint">
 			<summary>Windows 설치 중 "설치할 드라이브"가 비어 있으면</summary>
+			<p>VM 설정의 "VirtIO 드라이버 자동으로 넣기"가 켜져 있으면 디스크가 바로 보입니다. 비어 있으면 VM 을 끄고 켜거나, 아래처럼 직접 고르세요.</p>
 			<ol>
 				<li>"드라이버 로드" → "찾아보기"를 누릅니다.</li>
 				<li>virtio-win CD → <code>viostor</code> → <code>w11</code> (Windows 10 은 <code>w10</code>) → <code>amd64</code> 를 고르고 "확인".</li>

@@ -277,6 +277,14 @@ func (m *Manager) args(v VM, p Paths) []string {
 			a = append(a, "-device", fmt.Sprintf("ide-cd,drive=cd%d,%s,bootindex=%d", i, sata(), boot))
 		}
 	}
+	if v.injects(p.ISOs) { // never booted from; USB when SATA is full
+		a = append(a, "-drive", "if=none,id=drv,media=cdrom,readonly=on,format=raw,file="+filepath.Join(rd, driverCD))
+		if port < v.sataPorts() {
+			a = append(a, "-device", "ide-cd,drive=drv,"+sata())
+		} else {
+			a = append(a, "-device", "usb-bot,id=udrv,bus=usb.0", "-device", "scsi-cd,bus=udrv.0,drive=drv")
+		}
+	}
 	for i := range v.Shares {
 		a = append(a, "-chardev", fmt.Sprintf("socket,id=fs%d,path=%s", i, filepath.Join(rd, fmt.Sprintf("fs%d.sock", i))),
 			"-device", fmt.Sprintf("vhost-user-fs-pci,chardev=fs%d,tag=%s", i, v.Shares[i]))
