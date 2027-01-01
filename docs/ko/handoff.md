@@ -290,6 +290,7 @@
 - 사용자(01-01): "readme.md 최신화" → README.md 를 지금 기능에 맞춰 다시 씀(이름 확정, 실제 NAS 와 VM 에서 시험한 것을 표로 구분, 아직 없는 기능), 대시보드 그림을 새로 찍음(예시 데이터). 사용자 "go" → README 와 그림을 커밋하고 공개 저장소에 올림.
 - 사용자(01-01): "기본 한글문서로 작성하고 EN 문서는 따로 만들어" → **문서 규칙: 한국어가 기본, 영어판은 따로.** README.md(한국어)/README.en.md, docs/ROADMAP.md(한국어, 지금 상태로 새로 정리)/docs/ROADMAP.en.md, docs/ko/install.md/docs/en/install.md. 고칠 때 두 언어를 함께 고칠 것.
 - 사용자(01-01): "개발자용 문서 3개도 한국어 기본으로 바꿔서 올리고" → CONTRIBUTING, docs/DEVELOPMENT, docs/ARCHITECTURE 도 한국어 기본(`.md`) + 영어판(`.en.md`). 옛 내용(libvirt, WebSocket 예정, NonRAID 가 있는 것처럼 적힌 것, Docker 는 나중에)을 지금 상태로 고침. 한국어만 있는 것: 설계 문서, fault-tests, 이 기록.
+- 사용자(01-01): "vm 초기세팅 및 수정 관련해서 Unraid는 어떻게 진행했는지 알고싶은데 시각자료가 있나" → 조사만. Unraid 공식 VM 안내서에는 만들기·수정 화면 그림이 없어(글만, vDisk 늘리기 그림 3장) 문서 내용을 그림으로 그려 보여 주고 영상 링크를 안내. 코드 변경 없음.
 
 **로컬 LLM 비교 (12-27, 15 W 로 제한한 8코어 서버, llama.cpp CPU 실행, 한국어 문제만)**
 - 세 모델을 각자 가장 빠른 설정으로 시험. 짧은 문제 120개(40문제×3) 자동 채점: Gemma 4 E4B 93, Qwen3.5 9B 85, Gemma 4 26B A4B 120.
