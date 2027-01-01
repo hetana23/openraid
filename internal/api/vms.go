@@ -82,6 +82,16 @@ func (s *Server) routeVMs() {
 		return nil, s.vms.Stop(r.Context(), r.PathValue("name"), r.URL.Query().Get("force") == "1")
 	}))
 	s.mux.HandleFunc("GET /api/v1/vms/{name}/console", with(s.vmConsole))
+	s.mux.HandleFunc("GET /api/v1/vms/{name}/screen", with(func(w http.ResponseWriter, r *http.Request) (any, error) {
+		b, err := s.vms.Screen(r.Context(), r.PathValue("name"))
+		if err != nil {
+			return nil, err
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(b)
+		return nil, errHijacked
+	}))
 	s.mux.HandleFunc("GET /api/v1/vms/{name}/snapshots", with(func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return s.vms.Snapshots(r.PathValue("name"))
 	}))

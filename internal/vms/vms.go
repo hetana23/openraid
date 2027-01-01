@@ -120,14 +120,15 @@ type Manager struct {
 	Writable bool
 	Locate   func() (Paths, error) // error: the storage is not up
 	Run      sysexec.Runner
-	QMP      func(ctx context.Context, socket, command string) (map[string]any, error)
-	Chown    func(path string) error // nobody:users, who QEMU runs as
-	HasKVM   func() bool
-	Free     func() uint64 // available memory in bytes
-	CPUs     int           // logical CPUs of the machine
-	Sys      string        // /sys
-	Dev      string        // /dev
-	UdevDB   string        // /run/udev/data
+	// QMP runs one command: its name, or a whole JSON message.
+	QMP    func(ctx context.Context, socket, command string) (map[string]any, error)
+	Chown  func(path string) error // nobody:users, who QEMU runs as
+	HasKVM func() bool
+	Free   func() uint64 // available memory in bytes
+	CPUs   int           // logical CPUs of the machine
+	Sys    string        // /sys
+	Dev    string        // /dev
+	UdevDB string        // /run/udev/data
 	// UdevRules is for rules that last until the next boot.
 	UdevRules string
 	// DiskInUse: the NAS uses (or may need) this disk (sda, nvme0n1).
@@ -136,6 +137,7 @@ type Manager struct {
 	// SharesRoot is where the NAS shares are (/mnt/user); empty: none.
 	SharesRoot string
 
+	screenMu sync.Mutex // one screen picture at a time (screen.go)
 	mu       sync.Mutex
 	stopping map[string]bool
 	errs     map[string]string

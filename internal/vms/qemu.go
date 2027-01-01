@@ -292,7 +292,8 @@ func (m *Manager) args(v VM, p Paths) []string {
 	return a
 }
 
-// qmp runs one command on a VM's control socket.
+// qmp runs one command on a VM's control socket: a name, or a whole JSON
+// message when it has arguments.
 func qmp(ctx context.Context, socket, command string) (map[string]any, error) {
 	d := net.Dialer{Timeout: time.Second}
 	c, err := d.DialContext(ctx, "unix", socket)
@@ -307,7 +308,10 @@ func qmp(ctx context.Context, socket, command string) (map[string]any, error) {
 	}
 	var out map[string]any
 	for _, cmd := range []string{"qmp_capabilities", command} {
-		if _, err := fmt.Fprintf(c, "{\"execute\":%q}\n", cmd); err != nil {
+		if !strings.HasPrefix(cmd, "{") {
+			cmd = fmt.Sprintf("{\"execute\":%q}", cmd)
+		}
+		if _, err := fmt.Fprintln(c, cmd); err != nil {
 			return nil, err
 		}
 		for {

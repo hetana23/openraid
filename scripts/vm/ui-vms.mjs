@@ -61,68 +61,111 @@ const open = async (path) => {
 	await send('Page.navigate', { url: base + path });
 	await sleep(2500);
 };
-const shot = async (name) => fs.writeFileSync(`${out}\\${name}.png`, Buffer.from((await send('Page.captureScreenshot', { captureBeyondViewport: true })).data, 'base64'));
+const shot = async (name) => fs.writeFileSync(`${out}\\${name}.png`, Buffer.from((await send('Page.captureScreenshot', { captureBeyondViewport: false })).data, 'base64'));
 const click = (sel, text) => js(`(()=>{const b=[...document.querySelectorAll('${sel}')].find(b=>b.textContent.trim()==='${text}');b?.click();return !!b})()`);
 fs.mkdirSync(out, { recursive: true });
 
-// Basic and advanced view: what each shows, that a choice made in the
-// advanced view is kept and named in the basic one, and is remembered.
-const legends = () => js(`[...document.querySelectorAll('.vmform legend')].map(l=>l.textContent).join(',')`);
-const note = () => js(`document.querySelector('.view .hint')?.textContent??''`);
+// The list and detail page, the form with its folded groups, on a PC and a phone.
+const groups = () => js(`[...document.querySelectorAll('.more summary')].map(s=>s.innerText.replace(/\s+/g,' ')).join('|')`);
 const set = (label, value) => js(`(()=>{const l=[...document.querySelectorAll('.vmform label')].find(l=>l.textContent.includes('${label}'));const e=l?.querySelector('select,input');if(!e)return false;e.value='${value}';e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));return true})()`);
+const val = (label) => js(`[...document.querySelectorAll('.vmform label')].find(l=>l.textContent.includes('${label}'))?.querySelector('select,input').value??null`);
 const inject = () => js(`[...document.querySelectorAll('.vmform label.check')].find(l=>l.textContent.includes('VirtIO 드라이버 자동'))?.querySelector('input').checked??null`);
-const form = (name) => js(`document.getElementById('vm-form')?.scrollIntoView()`).then(() => shot(name));
-await open('/vms');
-await js(`localStorage.removeItem('openraid.vms.advanced')`);
-await open('/vms');
-await sleep(1500);
-const basic = await legends();
-ok('basic view first', basic === '템플릿,기본,CPU · 메모리,저장장치,설치 미디어 (CD),네트워크,실제 장치', basic);
+const seen = (sel) => js(`!!document.querySelector('${sel}')?.checkVisibility()`);
+const specs = () => js(`[...document.querySelectorAll('.pane dd')].filter(d=>d.checkVisibility()).map(d=>d.textContent).join('|')`);
+const size = (width, height, mobile = false) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
+const columns = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).gridTemplateColumns.split(' ').length`);
+await size(1440, 1000);
+await open('/vms?new=1');
+await sleep(1000);
+ok('picture beside the choices', (await columns('.vmform')) === 2);
 ok('Linux has no driver choice', (await inject()) === null);
 await click('.tpl button', 'Windows 11');
 await sleep(300);
 ok('Windows: drivers on by default', (await inject()) === true);
-ok('nothing hidden has changed', (await note()).startsWith('꼭 필요한'), await note());
-await form('vm-basic');
-await click('.seg button', '고급 보기');
-await sleep(300);
-const adv = await legends();
-ok('advanced view has everything', ['머신 · 펌웨어', '화면 · 소리', '공유 폴더'].every((x) => adv.includes(x)), adv);
+ok('a template as it is: every group says so', !/개|,/.test((await groups()).replace(/공유 폴더/g, '')), await groups());
+await shot('vm-new');
+await js(`document.querySelectorAll('.more details').forEach(d=>d.open=true)`);
 await click('.seg button', '코어 직접 고르기');
+await sleep(300);
 await js(`document.querySelectorAll('.thread input')[1]?.click()`);
 await click('button', '디스크 추가');
 await click('button', '네트워크 카드 추가');
 await set('USB 컨트롤러', 'nec');
 await sleep(500);
-await form('vm-advanced');
-await click('.seg button', '기본 보기');
-await sleep(300);
-const noteNow = await note();
-ok('hidden changes are named', ['직접 고른 코어 1개', 'USB 컨트롤러', '추가 디스크 1개', '추가 네트워크 카드 1개'].every((x) => noteNow.includes(x)), noteNow);
-await form('vm-basic-changed');
-await click('.seg button', '고급 보기');
-await open('/vms');
-ok('the view is remembered', (await legends()).includes('머신'));
-await click('.seg button', '기본 보기');
-// Make a VM from the basic view.
-await js(`document.querySelector('.tpl button')?.click()`);
+await shot('vm-groups');
+await js(`document.querySelectorAll('.more details').forEach(d=>d.open=false)`);
 await sleep(200);
+const g = await groups();
+ok('folded groups name what changed', ['직접 고른 코어 1개', 'USB 컨트롤러', '추가 디스크 1개', '추가 카드 1개'].every((x) => g.includes(x)), g);
+// A wrong value inside a folded group must come into view.
+await set('이름 (', 'ui-bad');
+await js(`(()=>{const n=[...document.querySelectorAll('.more details')].flatMap(d=>[...d.querySelectorAll('input[type=number]')])[0];n.value='-5';n.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+await click('.vmform button', '만들고 시작');
+await sleep(500);
+ok('a wrong value unfolds its group', (await js(`[...document.querySelectorAll('.more details[open]')].length`)) === 1);
+// The draft stays while the ISO list is open.
+await click('.vmform button', 'ISO 추가…');
+await sleep(400);
+ok('ISO list opens over the form', (await seen('.isos, .pane .form')) && !(await seen('.vmform')));
+await js(`history.back()`);
+await sleep(400);
+ok('the draft is still there', (await seen('.vmform')) && (await val('이름 (')) === 'ui-bad');
+
+await open('/vms?new=1');
+await click('.tpl button', 'Windows 11');
 await set('이름 (', 'ui-win');
 await js(`[...document.querySelectorAll('.vmform label.check')].find(l=>l.textContent.includes('만든 뒤 바로'))?.querySelector('input').click()`);
-await set('설치 ISO', 'Windows10.iso');
+await js(`(()=>{const r=document.querySelectorAll('.slide input');r[0].value='3';r[0].dispatchEvent(new Event('input',{bubbles:true}));r[1].value='2';r[1].dispatchEvent(new Event('input',{bubbles:true}))})()`);
+await sleep(300);
+ok('the picture follows the sliders', (await specs()).startsWith('3개|2GB|'), await specs());
 await click('.vmform button', '만들기');
 await sleep(2500);
 const made = JSON.parse(await js(`fetch('/api/v1/vms').then(r=>r.text())`)).find((v) => v.name === 'ui-win');
-ok('made from the basic view', made?.injectDrivers === true && made.tpm === true && made.template === 'windows11', JSON.stringify(made));
-await js(`[...document.querySelectorAll('tr')].find(r=>r.textContent.includes('ui-win'))?.querySelectorAll('button').forEach(b=>b.textContent.trim()==='편집'&&b.click())`);
-await sleep(500);
-ok('editing shows the choice', (await inject()) === true && (await note()).startsWith('꼭 필요한'), await note());
-await form('vm-edit');
-await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-await sleep(500);
-ok('no sideways scrolling on a phone', await js(`document.documentElement.scrollWidth<=390`), await js(`String(document.documentElement.scrollWidth)`));
-ok('one column on a phone', (await js(`getComputedStyle(document.querySelector('.vmform')).gridTemplateColumns.split(' ').length`)) === 1);
-await form('vm-phone');
-await js(`fetch('/api/v1/vms/ui-win?disk=1',{method:'DELETE'})`);
+ok('made as chosen', made?.injectDrivers === true && made.tpm === true && made.template === 'windows11' && made.cpus === 3 && made.memoryMB === 2048, JSON.stringify(made));
+ok('then the VM is shown', (await js(`location.search`)) === '?vm=ui-win' && (await js(`document.querySelector('.pane h2').textContent`)) === 'ui-win');
+await shot('vm-made');
+await click('.pane button', '편집');
+await sleep(800);
+ok('editing starts from the VM itself', (await specs()).startsWith('3개|2GB|64GB') && (await inject()) === true && (await js(`document.querySelector('.slide input').value`)) === '3', await specs());
+await set('디스크 크기', '70');
+await sleep(6000); // past a refresh of the list
+ok('a refresh does not undo typing', (await val('디스크 크기')) === '70');
+await shot('vm-edit');
+await click('.vmform button', '저장');
+await sleep(2000);
+const saved = JSON.parse(await js(`fetch('/api/v1/vms').then(r=>r.text())`)).find((v) => v.name === 'ui-win');
+ok('saved, nothing else changed', JSON.stringify({ ...made, diskGB: 70 }) === JSON.stringify(saved), JSON.stringify([made, saved]));
+
+// A running VM shows its own screen. Firmware without Secure Boot: that
+// hangs in a VM inside a VM.
+await js(`fetch('/api/v1/vms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'ui-run',os:'linux',cpus:1,memoryMB:512,diskGB:1,firmware:'bios',network:'',pci:[],usb:[],iso:''})}).then(()=>fetch('/api/v1/vms/ui-run/start',{method:'POST'}))`);
+await sleep(4000);
+await open('/vms?vm=ui-run');
+await sleep(3000);
+ok('live screen', (await js(`document.querySelector('.screen img')?.naturalWidth??0`)) > 100, await js(`fetch('/api/v1/vms/ui-run/screen').then(async r=>r.status+' '+(await r.text()).slice(0,200))`));
+await shot('vm-live');
+await js(`document.querySelector('button.screen')?.click()`);
+await sleep(2500);
+ok('a click on it opens the console', await js(`!!document.querySelector('dialog[open] canvas')`));
+
+await size(390, 844, true);
+for (const [name, path] of [['list', ''], ['vm', '?vm=ui-run'], ['new', '?new=1'], ['iso', '?iso=1']]) {
+	await open('/vms' + path);
+	ok(`phone ${name}: no sideways scrolling`, await js(`document.documentElement.scrollWidth<=390`), await js(`String(document.documentElement.scrollWidth)`));
+	ok(`phone ${name}: list or detail, not both`, (await seen('nav.list')) === !path && (await seen('.pane')) === !!path);
+	await shot(`phone-${name}`);
+}
+await open('/vms?new=1');
+ok('phone: one column, buttons in reach', (await columns('.vmform')) === 1 && (await js(`document.querySelector('.bar').getBoundingClientRect().bottom<=innerHeight`)));
+await open('/vms');
+await js(`document.querySelector('nav.list a').click()`);
+await sleep(400);
+await js(`history.back()`);
+await sleep(400);
+ok('phone: back returns to the list', await seen('nav.list'));
+await js(`fetch('/api/v1/vms/ui-run/stop?force=1',{method:'POST'})`);
+await sleep(2500);
+for (const v of ['ui-run', 'ui-win']) await js(`fetch('/api/v1/vms/${v}?disk=1',{method:'DELETE'})`);
+ok('cleaned up', !(await js(`fetch('/api/v1/vms').then(r=>r.text())`)).includes('"ui-'));
 console.log('   ok: shots', JSON.stringify(served));
 process.exit(0);

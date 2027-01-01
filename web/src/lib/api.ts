@@ -875,6 +875,7 @@ export const api = {
 	cloneVM: (name: string, to: string) => post(`/vms/${encodeURIComponent(name)}/clone`, { name: to }),
 	stopVM: (name: string, force: boolean) => post(`/vms/${encodeURIComponent(name)}/stop${force ? '?force=1' : ''}`),
 	vmOptions: () => get<VMOptions>('/vm-options'),
+	vmScreenURL: (name: string) => `/api/v1/vms/${encodeURIComponent(name)}/screen`, // a PNG of what it shows now
 	vmCommand: (name: string) => get<{ args: string[] }>(`/vms/${encodeURIComponent(name)}/command`),
 	vmDevices: () => get<{ pci: VMDevice[]; usb: VMDevice[]; iommu: boolean }>('/vm-devices'),
 	openAppPorts: (container: string, ports: string[]) => post('/app-ports', { container, ports }),
