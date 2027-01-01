@@ -1,64 +1,61 @@
-# Contributing to OpenRAID
+**한국어** | [English](CONTRIBUTING.en.md)
 
-Thanks for helping. OpenRAID stores people's data, so a few rules matter more
-than usual. Please read them before sending a change.
+# OpenRAID 개발에 참여하기
 
-## Ground rules
+관심 가져 주셔서 고맙습니다. OpenRAID 는 사람들의 데이터를 보관하므로 보통 프로젝트보다
+더 지켜야 할 규칙이 몇 가지 있습니다. 변경을 보내기 전에 읽어 주세요.
 
-1. **Never risk data silently.** Anything that formats, erases, rebuilds or
-   writes parity goes through *plan → preview → confirm → apply*
-   (`storage.Planner`). The preview lists exactly which disks are erased; the
-   apply step re-checks the disks right before touching them.
-2. **The daemon only runs allow-listed tools** (`internal/sysexec`). Adding a
-   command there needs a reason in the code comment. Secrets (passwords) go
-   on stdin, never on a command line or in a log.
-3. **Settings live on the boot USB** (`/boot/config`), the OS runs from RAM.
-   Write to the USB rarely and safely (temp file, fsync, rename). Data that
-   changes often belongs on the array or the cache pool — and never in
-   SnapRAID parity if it changes after a sync.
-4. **Novices first.** Confirmations must not require expert knowledge (no
-   typing serial numbers). Explain consequences in plain words.
-5. **Light and fast.** Every package in the image and every running service
-   has to earn its place. Services start only when a feature is in use.
-6. **Be honest about testing.** Results from the Hyper-V/QEMU test VM are
-   labelled "VM". Real-hardware behaviour (SMART, spin-down, USB sticks,
-   real LANs) is listed separately until someone has checked it.
+## 기본 규칙
 
-## Getting started
+1. **데이터를 말없이 위험하게 하지 않습니다.** 포맷, 삭제, 복구, 패리티 쓰기는 모두
+   *계획 → 미리보기 → 확인 → 적용*(`storage.Planner`)을 거칩니다. 미리보기에는 지워질 디스크를
+   정확히 보여 주고, 적용할 때는 디스크를 건드리기 직전에 다시 검사합니다.
+2. **데몬은 허용 목록에 있는 도구만 실행합니다** (`internal/sysexec`). 명령을 추가할 때는 이유를
+   코드 주석에 적습니다. 비밀번호 같은 비밀은 표준 입력으로만 넘기고, 명령줄이나 로그에 남기지 않습니다.
+3. **설정은 부팅 USB 에 둡니다** (`/boot/config`). OS 는 RAM 에서 돕니다. USB 에는 드물게, 안전하게
+   씁니다(임시 파일, fsync, 이름 바꾸기). 자주 바뀌는 데이터는 어레이나 캐시 풀에 두고, 동기화 뒤에
+   바뀌는 데이터는 SnapRAID 패리티에 넣지 않습니다.
+4. **초보자가 먼저입니다.** 확인 절차에 전문 지식을 요구하지 않습니다(시리얼 번호 입력 금지).
+   결과를 쉬운 말로 설명합니다.
+5. **가볍고 빠르게.** 이미지에 넣는 패키지와 실행하는 서비스는 모두 그만한 이유가 있어야 합니다.
+   서비스는 그 기능을 쓸 때만 켭니다.
+6. **시험 결과는 정직하게.** Hyper-V/QEMU 시험 VM 의 결과에는 "VM" 이라고 적습니다. 실제
+   하드웨어에서의 동작(SMART, 디스크 잠들기, USB 메모리, 실제 네트워크)은 누군가 확인할 때까지
+   따로 적어 둡니다.
 
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the toolchain. In short:
+## 시작하기
+
+필요한 도구는 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에 있습니다. 줄이면 다음과 같습니다.
 
 ```bash
-make dev-api      # Go daemon with mock disks on :8080
-make dev-web      # web UI with hot reload on :5173
-make test         # go vet, go test, svelte-check
+make dev-api      # 예시 디스크로 Go 데몬 실행 (:8080)
+make dev-web      # 고치면 바로 반영되는 웹 화면 (:5173)
+make test         # go vet, go test, svelte-check, vitest
 ```
 
-## Tests
+## 시험
 
-- **Unit tests** (`go test ./...`, `npm run check` in `web/`) must pass. New
-  behaviour comes with a test; bugs found in a VM get a regression test.
-- **VM end-to-end tests** live in `scripts/vm/e2e-*.sh`. They drive a test VM
-  (`scripts/vm/vmlib.sh`, Hyper-V on Windows today) and print what they
-  check. They destroy the VM's test disks. Build a development image first:
-  `make image-dev usb-img vhdx`.
-- Development images (`make image-dev`) have a console login and trust the
-  developer's update-signing key. Never ship one.
+- **단위 시험**(`go test ./...`, `web/` 에서 `npm run check` 와 `npm test`)은 통과해야 합니다.
+  새 동작에는 시험을 함께 넣고, VM 에서 찾은 버그에는 다시 생기지 않는지 보는 시험을 넣습니다.
+- **VM 전체 시험**은 `scripts/vm/e2e-*.sh` 에 있습니다. 시험용 VM 을 조작하면서
+  (`scripts/vm/vmlib.sh`, 지금은 Windows 의 Hyper-V) 무엇을 확인하는지 출력합니다. VM 의 시험용
+  디스크는 지워집니다. 먼저 개발용 이미지를 만드세요: `make image-dev usb-img vhdx`
+- 개발용 이미지(`make image-dev`)에는 콘솔 로그인이 있고 개발자의 업데이트 서명 키를 믿습니다.
+  절대 배포하지 마세요.
 
-## Changes
+## 변경 보내기
 
-- Keep commits focused; the message explains *why*.
-- Design decisions are written down in `docs/ko/design-*.md` (Korean for now;
-  English versions are planned). Update the design document
-  and the roadmap (`docs/ROADMAP.md`, `docs/ROADMAP.en.md`) together with the code. The README,
-  the roadmap and the install guide are Korean by default with a separate
-  English version: change both.
-- User-facing text is Korean first (English later via i18n).
-- The project is licensed under **AGPL-3.0**. By contributing you agree that
-  your contribution is released under the same license.
+- 커밋 하나에는 한 가지 일만 담고, 메시지에는 *왜* 바꿨는지 적습니다.
+- 설계 결정은 `docs/ko/design-*.md` 에 적습니다(지금은 한국어만, 영어판 예정). 코드를 바꿀 때 설계
+  문서와 로드맵도 함께 고칩니다.
+- 문서는 한국어가 기본이고 영어판은 따로 둡니다(`README.md` 와 `README.en.md`,
+  `docs/ko/install.md` 와 `docs/en/install.md`). 둘을 함께 고칩니다. 한 언어로만 썼다면
+  풀 리퀘스트에 적어 주세요.
+- 사용자에게 보이는 글은 한국어를 먼저 씁니다(영어는 나중에 번역 기능으로).
+- 이 프로젝트의 라이선스는 **AGPL-3.0** 입니다. 참여하면 보낸 내용도 같은 라이선스로 공개하는 데
+  동의한 것으로 봅니다.
 
-## Reporting problems
+## 문제 알리기
 
-When something goes wrong on a real machine, the most useful report has the
-hardware (board, disks, USB stick), what you did, what you expected, the
-dashboard's problem list, and `journalctl -u openraidd -b`.
+실제 PC 에서 문제가 생겼다면 다음 내용이 가장 도움이 됩니다: 하드웨어(메인보드, 디스크, USB 메모리),
+한 일, 기대한 결과, 대시보드의 문제 목록, `journalctl -u openraidd -b` 출력.

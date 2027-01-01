@@ -99,11 +99,12 @@ docs/               architecture, roadmap, development; design docs (Korean) in 
 
 Installing on a real machine: [docs/en/install.md](docs/en/install.md).
 What is done and what is next: [docs/ROADMAP.en.md](docs/ROADMAP.en.md).
-Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributing: [CONTRIBUTING.en.md](CONTRIBUTING.en.md).
+How it is built: [docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md).
 
 ## Quick start (development)
 
-Requires Go 1.26+ and Node.js 22+. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Requires Go 1.26+ and Node.js 22+. See [docs/DEVELOPMENT.en.md](docs/DEVELOPMENT.en.md).
 
 ```bash
 make run          # build UI + binaries, start daemon with mock disks

@@ -85,11 +85,12 @@ docs/               구조, 로드맵, 개발 방법, 설계 문서 (docs/ko/)
 
 - 실제 PC 에 설치하기: [docs/ko/install.md](docs/ko/install.md)
 - 한 일과 할 일: [docs/ROADMAP.md](docs/ROADMAP.md)
-- 개발에 참여하기: [CONTRIBUTING.md](CONTRIBUTING.md) (영어)
+- 개발에 참여하기: [CONTRIBUTING.md](CONTRIBUTING.md)
+- 전체 구조: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## 개발 환경에서 바로 실행
 
-Go 1.26 이상과 Node.js 22 이상이 필요합니다. 자세한 내용: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (영어)
+Go 1.26 이상과 Node.js 22 이상이 필요합니다. 자세한 내용: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 
 ```bash
 make run          # 웹 화면과 프로그램을 빌드하고 예시 디스크로 실행

@@ -288,7 +288,8 @@
 - 사용자(12-31): "지금 250 서버에서 젠마 사용 중이라 지금 그쪽 세션에서 괜찮다 싶으면은 그때 설치하고 재부팅해." → 젬마 세션의 시험이 끝났다는 답을 받고, 녹화·작업 없음을 두 번 확인한 뒤 8466fa9 를 실제 NAS 슬롯 B 에 설치, 20:23 재부팅, 20:24 복귀. 점검 이상 없음(슬롯 B 확정, 재부팅 전과 같은 컨테이너 19개, 외장 그래픽카드 장치 번호 그대로). 예비 슬롯 A 는 19cf74d. 정렬은 실제 NAS 화면에서 눌러 보지는 않음.
 - 사용자(12-31): "reboot complete" → 사용자가 BIOS 를 바꾸고 다시 켠 뒤 읽기 점검: 이상 없음(8466fa9 슬롯 B, 컨테이너 19개, 디스크, 가상화 사용 가능, 시각 정상). 다음에 볼 것: BIOS 를 바꾼 뒤 첫 예약 켜짐(다음 날 09:00).
 - 사용자(01-01): "readme.md 최신화" → README.md 를 지금 기능에 맞춰 다시 씀(이름 확정, 실제 NAS 와 VM 에서 시험한 것을 표로 구분, 아직 없는 기능), 대시보드 그림을 새로 찍음(예시 데이터). 사용자 "go" → README 와 그림을 커밋하고 공개 저장소에 올림.
-- 사용자(01-01): "기본 한글문서로 작성하고 EN 문서는 따로 만들어" → **문서 규칙: 한국어가 기본, 영어판은 따로.** README.md(한국어)/README.en.md, docs/ROADMAP.md(한국어, 지금 상태로 새로 정리)/docs/ROADMAP.en.md, docs/ko/install.md/docs/en/install.md. 고칠 때 두 언어를 함께 고칠 것. CONTRIBUTING, DEVELOPMENT, ARCHITECTURE 는 아직 영어만.
+- 사용자(01-01): "기본 한글문서로 작성하고 EN 문서는 따로 만들어" → **문서 규칙: 한국어가 기본, 영어판은 따로.** README.md(한국어)/README.en.md, docs/ROADMAP.md(한국어, 지금 상태로 새로 정리)/docs/ROADMAP.en.md, docs/ko/install.md/docs/en/install.md. 고칠 때 두 언어를 함께 고칠 것.
+- 사용자(01-01): "개발자용 문서 3개도 한국어 기본으로 바꿔서 올리고" → CONTRIBUTING, docs/DEVELOPMENT, docs/ARCHITECTURE 도 한국어 기본(`.md`) + 영어판(`.en.md`). 옛 내용(libvirt, WebSocket 예정, NonRAID 가 있는 것처럼 적힌 것, Docker 는 나중에)을 지금 상태로 고침. 한국어만 있는 것: 설계 문서, fault-tests, 이 기록.
 
 **로컬 LLM 비교 (12-27, 15 W 로 제한한 8코어 서버, llama.cpp CPU 실행, 한국어 문제만)**
 - 세 모델을 각자 가장 빠른 설정으로 시험. 짧은 문제 120개(40문제×3) 자동 채점: Gemma 4 E4B 93, Qwen3.5 9B 85, Gemma 4 26B A4B 120.
