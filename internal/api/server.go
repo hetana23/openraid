@@ -25,6 +25,7 @@ import (
 	"github.com/openraid/openraid/internal/backup"
 	"github.com/openraid/openraid/internal/config"
 	"github.com/openraid/openraid/internal/domain"
+	"github.com/openraid/openraid/internal/drives"
 	"github.com/openraid/openraid/internal/inventory"
 	"github.com/openraid/openraid/internal/jobs"
 	"github.com/openraid/openraid/internal/logkeep"
@@ -78,6 +79,7 @@ type Deps struct {
 	Scripts *scripts.Manager
 	// Replica runs backup jobs to another NAS; nil without a boot USB.
 	Replica *replica.Manager
+	Drives  *drives.Manager // cloud drives
 	// NetShares lists another computer's SMB shares and Remember keeps its
 	// login for a network import (snapraid backend; nil: not offered).
 	NetShares func(ctx context.Context, host, user, password string) ([]string, error)
@@ -143,6 +145,7 @@ type Server struct {
 	apps      *apps.Manager
 	scripts   *scripts.Manager
 	replica   *replica.Manager
+	drives    *drives.Manager
 	netShares func(ctx context.Context, host, user, password string) ([]string, error)
 	remember  func(user, password string) string
 	netconf   *netconf.Manager
@@ -178,7 +181,7 @@ func New(d Deps) *Server {
 	s := &Server{
 		store: d.Storage, inv: d.Inventory, sys: d.Sys,
 		started: time.Now(), cfgSrc: d.ConfigSource, webDir: d.WebDir, mux: http.NewServeMux(),
-		jobs: d.Jobs, plans: d.Plans, scrub: d.ScrubDefaults, remote: d.RemoteChanges, shares: d.Shares, apps: d.Apps, netconf: d.Netconf, access: d.Access, backup: d.Backup, vms: d.VMs, scripts: d.Scripts, replica: d.Replica, netShares: d.NetShares, remember: d.Remember,
+		jobs: d.Jobs, plans: d.Plans, scrub: d.ScrubDefaults, remote: d.RemoteChanges, shares: d.Shares, apps: d.Apps, netconf: d.Netconf, access: d.Access, backup: d.Backup, vms: d.VMs, scripts: d.Scripts, replica: d.Replica, drives: d.Drives, netShares: d.NetShares, remember: d.Remember,
 		auth: d.Auth, limiter: auth.NewLimiter(), ssh: d.SSH, onAdminPassword: d.OnAdminPassword, cfgWarnings: d.ConfigWarnings, liveWarnings: d.LiveWarnings, tls: d.TLS, domain: d.Domain, ups: d.UPS, powerSchedule: d.Power, sysconf: d.System, notify: d.Notify, network: d.Network, update: d.Update, reboot: d.Reboot, shutdown: d.Shutdown,
 	}
 	s.logins, s.logs = d.Logins, d.Logs
@@ -214,6 +217,7 @@ func New(d Deps) *Server {
 	s.routeVMs()
 	s.routeScripts()
 	s.routeReplica()
+	s.routeDrives()
 	s.routeNetImport()
 	s.mux.HandleFunc("GET /api/v1/network", func(w http.ResponseWriter, r *http.Request) {
 		if s.network != nil {

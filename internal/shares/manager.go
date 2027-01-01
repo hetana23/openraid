@@ -89,6 +89,8 @@ type Manager struct {
 	// (placement rules, placement.go); nil: none.
 	DataDisks func() (names []string, dirs map[string]string)
 	Passdb    string // /boot/config/samba/smbpasswd
+	// Drives are the cloud drives to serve as well, read-only; nil: none.
+	Drives func() []config.Share
 
 	// Replaceable for tests.
 	Run      sysexec.Runner
@@ -159,6 +161,22 @@ func (m *Manager) served() []config.Share {
 	return out
 }
 
+// drives are the cloud drives to serve. A reader who is no longer a share
+// user is left out: the name may belong to someone else later.
+func (m *Manager) drives() []config.Share {
+	if m.Drives == nil {
+		return nil
+	}
+	l := m.Drives()
+	for i := range l {
+		l[i].ReadUsers = slices.DeleteFunc(slices.Clone(l[i].ReadUsers), func(n string) bool {
+			return !slices.ContainsFunc(m.users, func(u config.ShareUser) bool { return u.Name == n })
+		})
+	}
+	// A share made later by hand in the config wins over a drive's name.
+	return slices.DeleteFunc(l, func(d config.Share) bool { return shareIndex(m.shares, d.Name) >= 0 })
+}
+
 // Serving is the number of shares reachable now (0: Samba is stopped).
 func (m *Manager) Serving() int {
 	m.mu.Lock()
@@ -166,7 +184,7 @@ func (m *Manager) Serving() int {
 	if !m.PoolUp() {
 		return 0
 	}
-	return len(m.served())
+	return len(m.served()) + len(m.drives())
 }
 
 // List returns the configured shares.
@@ -251,8 +269,8 @@ func (m *Manager) apply(ctx context.Context) error {
 	if err := os.MkdirAll(filepath.Dir(m.Passdb), 0o700); err != nil {
 		return fmt.Errorf("samba password directory: %w", err)
 	}
-	served := m.served()
-	if err := writeAtomic(m.SmbConf, []byte(RenderConf(served, m.Pool, m.Passdb))); err != nil {
+	served, drives := m.served(), m.drives()
+	if err := writeAtomic(m.SmbConf, []byte(RenderConf(slices.Concat(served, drives), m.Pool, m.Passdb))); err != nil {
 		return err
 	}
 	if m.AdiskFile != "" {
@@ -266,7 +284,7 @@ func (m *Manager) apply(ctx context.Context) error {
 		}
 	}
 	up := m.PoolUp()
-	if len(served) == 0 || !up {
+	if len(served)+len(drives) == 0 || !up {
 		return m.stop(ctx)
 	}
 	for _, s := range served {
@@ -416,6 +434,9 @@ func (m *Manager) CreateShare(ctx context.Context, s config.Share) error {
 		if shareIndex(shares, s.Name) >= 0 {
 			return nil, nil, &RefusedError{Reason: fmt.Sprintf("공유 %s가 이미 있습니다", s.Name)}
 		}
+		if m.Drives != nil && shareIndex(m.Drives(), s.Name) >= 0 {
+			return nil, nil, &RefusedError{Reason: fmt.Sprintf("같은 이름의 외부 드라이브가 있습니다: %s", s.Name)}
+		}
 		return append(shares, s), users, nil
 	})
 	// A folder that was there before (copied in, made by hand) may belong to
@@ -447,6 +468,9 @@ func (m *Manager) UpdateShare(ctx context.Context, name string, s config.Share) 
 		}
 		if j := shareIndex(shares, s.Name); j >= 0 && j != i {
 			return nil, nil, &RefusedError{Reason: fmt.Sprintf("공유 %s가 이미 있습니다", s.Name)}
+		}
+		if s.Name != old.Name && m.Drives != nil && shareIndex(m.Drives(), s.Name) >= 0 {
+			return nil, nil, &RefusedError{Reason: fmt.Sprintf("같은 이름의 외부 드라이브가 있습니다: %s", s.Name)}
 		}
 		s.Storage, s.Folder = old.Storage, old.Dir()
 		if s.Folder == s.Name {

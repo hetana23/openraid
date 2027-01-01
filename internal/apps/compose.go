@@ -3,6 +3,7 @@ package apps
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -10,6 +11,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/openraid/openraid/internal/config"
 )
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -59,6 +62,10 @@ type Report struct {
 // Host folders an app may use without a warning: the shares, the cache
 // (appdata) and the array disks. Relative paths go to the app's appdata.
 var safeRoots = []string{"/mnt/user/", "/mnt/cache/", "/mnt/disk"}
+
+// drivesVolume is how an app gets the cloud drives: the folder above them,
+// with "rslave", or it keeps a dead folder when a drive is attached again.
+const drivesVolume = config.DrivesRoot + ":/drives:ro,rslave"
 
 type service struct {
 	Image         string   `yaml:"image"`
@@ -251,6 +258,10 @@ func analyze(text string) Report {
 				// named volume or a path relative to the app's appdata
 			case src == "/var/run/docker.sock" || src == "/run/docker.sock":
 				r.Warnings = append(r.Warnings, fmt.Sprintf("%s: Docker 소켓 연결 — 컨테이너가 다른 컨테이너와 서버를 제어할 수 있습니다", name))
+			case src == config.DrivesRoot || strings.HasPrefix(src, config.DrivesRoot+"/"):
+				if filepath.Clean(src) != config.DrivesRoot || !followsMounts(v) {
+					r.Warnings = append(r.Warnings, fmt.Sprintf("%s: 외부 드라이브 연결 — 드라이브가 끊겼다 다시 연결되면 앱에서는 안 보일 수 있습니다. 볼륨을 %s 로 쓰세요", name, drivesVolume))
+				}
 			case !underSafeRoot(src):
 				r.Warnings = append(r.Warnings, fmt.Sprintf("%s: 서버 폴더 %s 연결 — 공유(/mnt/user)나 appdata 밖입니다", name, src))
 			}
@@ -328,6 +339,21 @@ func volumeSource(v any) string {
 		return s
 	}
 	return ""
+}
+
+// followsMounts: the volume sees what is mounted under it later.
+func followsMounts(v any) bool {
+	slave := func(s string) bool { return s == "rslave" || s == "rshared" }
+	switch x := v.(type) {
+	case string:
+		p := strings.Split(x, ":")
+		return len(p) > 2 && slices.ContainsFunc(strings.Split(p[len(p)-1], ","), slave)
+	case map[string]any:
+		b, _ := x["bind"].(map[string]any)
+		s, _ := b["propagation"].(string)
+		return slave(s)
+	}
+	return false
 }
 
 // publishedPorts reads the host ports of one ports entry: "8080:80",

@@ -1,0 +1,11 @@
+# The folder above the cloud drives (internal/drives). A mount of its own: a
+# container that has it (with rslave) then sees drives attached later, which
+# does not work on the live system's overlay root. openraidd starts it.
+[Unit]
+Description=OpenRAID cloud drives
+
+[Mount]
+What=tmpfs
+Where=/mnt/drives
+Type=tmpfs
+Options=mode=0755,size=1M,nodev,nosuid,noexec

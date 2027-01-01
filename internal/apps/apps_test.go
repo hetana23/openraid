@@ -537,3 +537,25 @@ func TestExposed(t *testing.T) {
 		t.Errorf("a stopped app exposes nothing: %+v", x)
 	}
 }
+
+func TestCloudDriveVolumes(t *testing.T) {
+	e := newEnv(t)
+	warns := func(v string) bool {
+		r, err := e.m.Check(t.Context(), Input{Name: "x", Compose: "services:\n  a:\n    image: b\n    volumes:\n      - " + v + "\n"}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(strings.Join(r.Warnings, " "), "외부 드라이브")
+	}
+	for v, want := range map[string]bool{
+		drivesVolume:                      false,
+		"/mnt/drives:/drives:ro":          true,
+		"/mnt/drives/pikpak:/m:ro,rslave": true,
+		"/mnt/user/media:/media":          false,
+		"/mnt/drives/:/drives:rslave,ro":  false,
+	} {
+		if warns(v) != want {
+			t.Errorf("%s: warning %v, want %v", v, !want, want)
+		}
+	}
+}

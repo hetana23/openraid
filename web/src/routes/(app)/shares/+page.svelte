@@ -2,6 +2,7 @@
 	// SMB shares and share users — docs/ko/design-shares.md.
 	import { bytes } from '#lib/format.ts';
 	import { api, type NFSMode, type Share, type ShareAccess, type ShareFolderInfo, type ShareInput, type ShareStorage, type ShareUser } from '#lib/api.ts';
+	import DrivesCard from '#lib/components/DrivesCard.svelte';
 	import ShareFolderField from '#lib/components/ShareFolderField.svelte';
 	import { useArray, useDisks, useShares, useSystem } from '#lib/live.svelte.ts';
 	import Card from '#lib/ui/Card.svelte';
@@ -345,6 +346,8 @@
 			</form>
 			<p class="caption muted">이 이름과 비밀번호로 Windows 탐색기(\\{host})나 macOS Finder(smb://{host})에서 접속합니다. NAS 관리용 계정이 아닙니다.</p>
 		</Card>
+
+		<DrivesCard {writable} {users} {host} />
 	{/if}
 </div>
 

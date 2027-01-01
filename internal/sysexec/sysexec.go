@@ -80,6 +80,9 @@ var allowed = map[string]bool{
 	// (internal/replica; credentials in a 0600 file).
 	"mount.cifs": true,
 	"umount":     true,
+	// Cloud drives: list a server's top folder, encode a password (on
+	// stdin). The mounts run as their own units (internal/drives).
+	"rclone": true,
 }
 
 // Result is a finished command.

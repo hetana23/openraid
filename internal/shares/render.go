@@ -15,6 +15,9 @@ const LANOnly = "127. 10. 172.16.0.0/12 192.168. fe80::/10 fc00::/7"
 
 // sharePath is where a share lives: the pool, or the cache pool directly.
 func sharePath(s config.Share, pool string) string {
+	if s.Storage == config.StorageDrive {
+		return path.Join(config.DrivesRoot, s.Name)
+	}
 	if s.Storage == "cache" {
 		return path.Join(config.CacheMount, s.Dir())
 	}

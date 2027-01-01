@@ -353,3 +353,28 @@ func TestSubFolderShare(t *testing.T) {
 		}
 	}
 }
+
+func TestDrivesAreServedReadOnly(t *testing.T) {
+	m, _ := newManager(t)
+	m.users = []config.ShareUser{{Name: "alice"}}
+	m.Drives = func() []config.Share {
+		return []config.Share{{Name: "pikpak", Access: config.AccessPrivate, ReadUsers: []string{"alice", "gone"}, Storage: config.StorageDrive}}
+	}
+	if err := m.Apply(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(m.SmbConf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, drive, _ := strings.Cut(string(b), "[pikpak]")
+	if !strings.Contains(drive, "path = /mnt/drives/pikpak\n") || !strings.Contains(drive, "read only = yes\n\tvalid users = alice\n") || strings.Contains(drive, "write list") {
+		t.Errorf("drive section:\n%s", drive)
+	}
+	if len(m.List()) != 0 || m.Serving() != 1 {
+		t.Error("a drive is no share of the pool, but keeps Samba running")
+	}
+	if err := m.CreateShare(t.Context(), config.Share{Name: "PikPak", Access: config.AccessPublic}); err == nil {
+		t.Error("made a share with a drive's name")
+	}
+}

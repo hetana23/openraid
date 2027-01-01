@@ -42,6 +42,7 @@
 <style>
 	/* Tables may scroll horizontally inside themselves; the page never does (§2). */
 	.wrap {
+		position: relative; /* keeps hidden labels inside the scroll area */
 		overflow-x: auto;
 		/* overflow-x alone makes the browser add a vertical bar too */
 		overflow-y: hidden;

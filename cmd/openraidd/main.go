@@ -28,6 +28,7 @@ import (
 	"github.com/openraid/openraid/internal/backup"
 	"github.com/openraid/openraid/internal/config"
 	"github.com/openraid/openraid/internal/domain"
+	"github.com/openraid/openraid/internal/drives"
 	"github.com/openraid/openraid/internal/firewall"
 	"github.com/openraid/openraid/internal/inventory"
 	"github.com/openraid/openraid/internal/jobs"
@@ -229,6 +230,7 @@ func run() error {
 	}
 	// The user's scripts, on the boot USB next to the settings.
 	scriptsMgr := scripts.New(filepath.Join(filepath.Dir(*cfgPath), "scripts"), layout.Writable)
+	var drivesMgr *drives.Manager   // cloud drives, with a real array only
 	var replicaMgr *replica.Manager // backup jobs to another NAS, with a real array only
 	var sharesMgr *shares.Manager   // SMB shares, with a real array only
 	var appsMgr *apps.Manager       // Docker apps, with a real array only
@@ -247,6 +249,26 @@ func run() error {
 		}
 		sharesMgr = shares.New(shareCfg, *cfgPath, layout.Writable, b.PoolMount())
 		sharesMgr.DataDisks = b.DataDisks
+		drivesMgr = drives.New(filepath.Join(filepath.Dir(*cfgPath), "drives"), layout.Writable)
+		drivesMgr.CacheDir = func() string {
+			if !isMountPoint(config.CacheMount) {
+				return ""
+			}
+			return filepath.Join(config.CacheMount, "system", "drive-cache")
+		}
+		drivesMgr.ShareNames = func() (names []string) {
+			for _, s := range sharesMgr.List() {
+				names = append(names, s.Name)
+			}
+			return names
+		}
+		drivesMgr.OnChange = func() {
+			if err := sharesMgr.Apply(context.WithoutCancel(ctx)); err != nil {
+				slog.Error("SMB shares", "err", err)
+			}
+		}
+		sharesMgr.Drives = drivesMgr.Shares
+		go drivesMgr.Watch(ctx)
 		engine := apps.NewSocketEngine("/run/docker.sock")
 		appsMgr = apps.New(filepath.Join(filepath.Dir(*cfgPath), "apps"), layout.Writable, func() (apps.Paths, error) {
 			dr, ad, err := b.AppPaths()
@@ -316,6 +338,7 @@ func run() error {
 			if err := sharesMgr.Apply(context.WithoutCancel(ctx)); err != nil {
 				slog.Error("SMB shares", "err", err)
 			}
+			drivesMgr.Start(context.WithoutCancel(ctx))
 			// Apps after the storage they live on; pulls can take a while.
 			go appsMgr.Start(context.WithoutCancel(ctx))
 			go vmsMgr.StartAll(context.WithoutCancel(ctx))
@@ -346,7 +369,11 @@ func run() error {
 			if err := appsMgr.Stop(ctx); err != nil {
 				return fmt.Errorf("앱을 멈추지 못했습니다: %w", err)
 			}
-			return sharesMgr.Stop(ctx)
+			if err := sharesMgr.Stop(ctx); err != nil {
+				return err
+			}
+			drivesMgr.Stop(ctx)
+			return nil
 		}
 		if err := sharesMgr.Apply(ctx); err != nil { // services stay off until the pool is up
 			slog.Warn("SMB shares", "err", err)
@@ -602,6 +629,7 @@ func run() error {
 		Apps:          appsMgr,
 		Scripts:       scriptsMgr,
 		Replica:       replicaMgr,
+		Drives:        drivesMgr,
 		NetShares:     netShares,
 		Remember:      snapraid.RememberLogin,
 		Netconf:       netMgr,

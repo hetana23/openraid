@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/openraid/openraid/internal/config"
+	"github.com/openraid/openraid/internal/drives"
 	"github.com/openraid/openraid/internal/replica"
 	"github.com/openraid/openraid/internal/storage"
 	"github.com/openraid/openraid/internal/version"
@@ -42,8 +43,8 @@ const (
 // included are the files of the settings folder that go into a backup, and
 // the only ones a restore writes. Left out on purpose: the admin password
 // (admin.*), session and recovery keys, SSH host keys, the passwords of the
-// backup jobs (backup-jobs/*.secret).
-var included = regexp.MustCompile(`^(openraid\.yaml|freeraid\.yaml|notifications\.yaml|samba/smbpasswd|ssh/authorized_keys|apps/[a-z0-9][a-z0-9_-]{0,62}/(compose\.yaml|\.env|stopped)|vms/[a-z0-9][a-z0-9-]{0,30}\.yaml|backup-jobs/[a-z0-9][a-z0-9_-]{0,62}\.yaml)$`)
+// backup jobs (backup-jobs/*.secret) and the cloud drives (drives/*.secret).
+var included = regexp.MustCompile(`^(openraid\.yaml|freeraid\.yaml|notifications\.yaml|samba/smbpasswd|ssh/authorized_keys|apps/[a-z0-9][a-z0-9_-]{0,62}/(compose\.yaml|\.env|stopped)|vms/[a-z0-9][a-z0-9-]{0,30}\.yaml|backup-jobs/[a-z0-9][a-z0-9_-]{0,62}\.yaml|drives/[a-z0-9][a-z0-9_-]{0,30}\.yaml)$`)
 
 // tlsFiles are the user's own certificate and domain (only when asked for).
 var tlsFiles = regexp.MustCompile(`^tls/(custom-cert\.pem|custom-key\.pem|acme-account\.pem|domain\.yaml)$`)
@@ -283,6 +284,35 @@ func (a *Archive) jobs(dir string, p *Preview) {
 	}
 }
 
+// drives checks the cloud drives; their passwords are not in a backup.
+func (a *Archive) drives(dir string, p *Preview) {
+	var noPassword []string
+	n := 0
+	for _, f := range slices.Sorted(maps.Keys(a.files)) {
+		base, ok := strings.CutPrefix(f, "drives/")
+		if !ok {
+			continue
+		}
+		name := strings.TrimSuffix(base, ".yaml")
+		d, err := drives.Restored(name, a.files[f])
+		if err != nil {
+			delete(a.files, f)
+			p.Warnings = append(p.Warnings, fmt.Sprintf("외부 드라이브 %s 는 복원하지 않습니다: %v", name, err))
+			continue
+		}
+		n++
+		if drives.NeedsPassword(filepath.Join(dir, "drives"), d) {
+			noPassword = append(noPassword, name)
+		}
+	}
+	if n > 0 {
+		p.Restores = append(p.Restores, fmt.Sprintf("외부 드라이브 %d개", n))
+	}
+	if len(noPassword) > 0 {
+		p.Warnings = append(p.Warnings, "외부 드라이브 "+strings.Join(noPassword, ", ")+" 의 비밀번호는 백업 파일에 없습니다. 공유 화면의 편집에서 다시 넣으세요")
+	}
+}
+
 func hasArray(c config.Config) bool {
 	return c.Storage.Backend == "snapraid" && c.Storage.SnapRAID != nil && len(c.Storage.SnapRAID.Data) > 0
 }
@@ -353,6 +383,7 @@ func (m *Manager) plan(a *Archive) (Preview, config.Config, error) {
 	}
 	p, next := a.Plan(cur, disks)
 	a.jobs(filepath.Dir(m.ConfigPath), &p)
+	a.drives(filepath.Dir(m.ConfigPath), &p)
 	return p, next, next.Validate()
 }
 

@@ -20,6 +20,13 @@ type CacheConfig struct {
 // CacheMount is where the cache pool is mounted.
 const CacheMount = "/mnt/cache"
 
+// DrivesRoot holds the cloud drives' folders (internal/drives).
+const DrivesRoot = "/mnt/drives"
+
+// StorageDrive marks a cloud drive among the SMB shares. Never in the config
+// file: internal/drives keeps those.
+const StorageDrive = "drive"
+
 // FS returns the filesystem with the default applied.
 func (c CacheConfig) FS() string {
 	if c.Filesystem == "" {

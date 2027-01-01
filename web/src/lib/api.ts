@@ -782,6 +782,22 @@ export interface BackupJob {
 	last?: { start: string; end: string; ok: boolean; error?: string; partial?: boolean; by: string; files: number; bytes: number; pruned?: number };
 }
 
+// A cloud drive (WebDAV), attached read-only under /mnt/drives.
+export interface CloudDrive {
+	name: string;
+	url: string;
+	path: string; // only this folder of it ('' all)
+	user: string;
+	password?: string; // sent on save only; '' keeps the saved one
+	access: 'private' | 'public-read';
+	users: string[];
+	off: boolean;
+	hasPassword: boolean;
+	folder: string;
+	state: 'off' | 'waiting' | 'connected' | 'down';
+	error?: string;
+}
+
 // A saved state of a stopped VM (disk, UEFI variables, TPM).
 export interface VMSnapshot {
 	id: string;
@@ -800,6 +816,11 @@ export const api = {
 	runScript: (name: string) => post(`/scripts/${encodeURIComponent(name)}/run`),
 	stopScript: (name: string) => post(`/scripts/${encodeURIComponent(name)}/stop`),
 	scriptLog: (name: string) => get<{ log: string }>(`/scripts/${encodeURIComponent(name)}/log`),
+	drives: () => get<CloudDrive[]>('/drives'),
+	saveDrive: (old: string, d: Partial<CloudDrive>) => (old ? post(`/drives/${encodeURIComponent(old)}`, d, 'PUT') : post('/drives', d)),
+	deleteDrive: (name: string) => post(`/drives/${encodeURIComponent(name)}`, undefined, 'DELETE'),
+	switchDrive: (name: string, on: boolean) => post(`/drives/${encodeURIComponent(name)}/${on ? 'on' : 'off'}`),
+	testDrive: (old: string, d: Partial<CloudDrive>) => post<{ names: string[]; count: number }>(`/drives-test${old ? `?drive=${encodeURIComponent(old)}` : ''}`, d),
 	backupJobs: () => get<BackupJob[]>('/backup-jobs'),
 	saveBackupJob: (old: string, j: Partial<BackupJob>) =>
 		old ? post(`/backup-jobs/${encodeURIComponent(old)}`, j, 'PUT') : post('/backup-jobs', j),
